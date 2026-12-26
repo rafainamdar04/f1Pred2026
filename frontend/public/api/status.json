@@ -1,1 +1,1 @@
-{"status": "idle", "last_pipeline_run": null, "next_scheduled": null, "rounds_completed": 10, "model_version": "2026-12-26T12:46:43.601831+00:00", "jobs": {}}
+{"status": "idle", "last_pipeline_run": "2026-12-26T17:01:37+00:00", "next_scheduled": "2026-12-27T06:00:00+00:00", "rounds_completed": 0, "model_version": "2026-12-26T17:01:37+00:00", "jobs": {}}

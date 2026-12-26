@@ -35,7 +35,7 @@ export const BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 export function getTeamColor(name) {
   if (!name) return '#444';
   if (TEAM_COLORS[name]) return TEAM_COLORS[name];
-  const l = name.toLowerCase();
+  const l = name.toLowerCase().replace(/_/g, ' ');
   if (l.includes('mercedes')) return '#27F4D2';
   if (l.includes('ferrari')) return '#E8002D';
   if (l.includes('mclaren')) return '#FF8000';

@@ -1,0 +1,115 @@
+"""Championship forecast: simulate every remaining race many times.
+
+Each simulated race draws a finishing order from the pre-qualifying model's
+driver scores plus random noise. A per-season shock on every team and driver
+stands for form changing after today, which matters most early in the year.
+"""
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from f1 import model
+
+RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
+SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1]
+SHARPNESS = 0.6    # weight of model score against race-day noise, fitted on 2022-2024
+SEASON_SHOCK = 0.5  # size of the season-long shock, chosen on 2022-2024
+SIMULATIONS = 20000
+
+
+def strengths(scores: np.ndarray) -> np.ndarray:
+    scores = np.asarray(scores, dtype=float)
+    return (scores - scores.mean()) / (scores.std() or 1.0)
+
+
+def fit_sharpness(races: list[np.ndarray]) -> float:
+    """Maximum-likelihood sharpness; each array holds strengths in finishing order."""
+    def loss(beta: float) -> float:
+        total = 0.0
+        for s in races:
+            x = beta * s
+            total += float(np.sum(np.logaddexp.accumulate(x[::-1])[::-1] - x))
+        return total
+    grid = np.arange(0.1, 3.01, 0.05)
+    return round(float(grid[np.argmin([loss(b) for b in grid])]), 2)
+
+
+def simulate(points: np.ndarray, strength: np.ndarray, teams: np.ndarray, sprints: list[bool],
+             shock: float = SEASON_SHOCK, sharpness: float = SHARPNESS,
+             n: int = SIMULATIONS, seed: int = 7, team_points: dict | None = None) -> dict:
+    """Title chances and points ranges.
+
+    `sprints` has one entry per remaining race (True = sprint weekend).
+    `team_points` = current constructor totals, if they differ from the drivers' sum.
+    """
+    rng = np.random.default_rng(seed)
+    points, teams = np.asarray(points, dtype=float), np.asarray(teams)
+    names, index = np.unique(teams, return_inverse=True)
+    totals = np.tile(points, (n, 1))
+    gained = np.zeros_like(totals)
+    team_shock = rng.normal(0, shock, (n, len(names)))[:, index]
+    driver_shock = rng.normal(0, shock / 2, (n, len(points)))
+    base = sharpness * (np.asarray(strength) + team_shock + driver_shock)
+    for has_sprint in sprints:
+        for table in ([RACE_POINTS, SPRINT_POINTS] if has_sprint else [RACE_POINTS]):
+            award = np.zeros(len(points))
+            award[:len(table)] = table[:len(points)]
+            order = np.argsort(-(base + rng.gumbel(size=base.shape)), axis=1)
+            scored = np.empty_like(base)
+            np.put_along_axis(scored, order, np.broadcast_to(award, base.shape), axis=1)
+            gained += scored
+    totals += gained
+    start = np.array([(team_points or {}).get(t, points[teams == t].sum()) for t in names])
+    team_totals = start + np.stack([gained[:, index == i].sum(axis=1) for i in range(len(names))], axis=1)
+
+    def summary(table: np.ndarray) -> dict:
+        # a hair of noise splits exact ties at random
+        winners = np.argmax(table + rng.uniform(0, 1e-3, table.shape), axis=1)
+        low, high = np.percentile(table, [10, 90], axis=0)
+        return {"chance": np.bincount(winners, minlength=table.shape[1]) / n,
+                "expected": table.mean(axis=0), "low": low, "high": high}
+    return {"drivers": summary(totals), "team_names": names, "teams": summary(team_totals)}
+
+
+def driver_scores(frame: pd.DataFrame, entries: pd.DataFrame) -> pd.Series:
+    """Scores for a neutral circuit: no track history, no expected grid."""
+    features = model.BASE_FEATURES
+    booster = model.train(frame, features)
+    neutral = entries.assign(circuit_affinity=np.nan)
+    ranked = model.predict(booster, neutral, features)
+    return ranked.set_index("driver_id").score
+
+
+def backtest(frame: pd.DataFrame, shock: float, sharpness: float, seasons: list[int],
+             scores: dict | None = None) -> pd.DataFrame:
+    """Forecast past titles from several points in each season, on Grand Prix points only."""
+    scores = {} if scores is None else scores
+    rows = []
+    for season in seasons:
+        year = frame[frame.season == season]
+        rounds = sorted(year["round"].unique())
+        for share in (0.0, 0.25, 0.5, 0.75):
+            done = rounds[:int(len(rounds) * share)]
+            upcoming = rounds[len(done)]
+            entries = year[year["round"] == upcoming].reset_index(drop=True)
+            key = (season, upcoming)
+            if key not in scores:
+                scores[key] = driver_scores(model.before(frame, season, upcoming), entries)
+            so_far = year[year["round"].isin(done)]
+            now = so_far.groupby("driver_id").points.sum()
+            result = simulate(entries.driver_id.map(now).fillna(0).to_numpy(),
+                              strengths(entries.driver_id.map(scores[key]).to_numpy()),
+                              entries.constructor_id.to_numpy(), [False] * (len(rounds) - len(done)),
+                              shock, sharpness, n=5000,
+                              team_points=so_far.groupby("constructor_id").points.sum().to_dict())
+            for kind, ids, part in (("driver", entries.driver_id.to_numpy(), result["drivers"]),
+                                    ("constructor", result["team_names"], result["teams"])):
+                champion = year.groupby(f"{kind}_id").points.sum().idxmax()
+                chance = dict(zip(ids, part["chance"]))
+                current = so_far.groupby(f"{kind}_id").points.sum()
+                rows.append({"season": season, "after": len(done), "of": len(rounds), "title": kind,
+                             "champion": champion, "chance_given": round(float(chance.get(champion, 0)), 3),
+                             "favourite": max(chance, key=chance.get), "favourite_chance": round(max(chance.values()), 3),
+                             "leader": current.idxmax() if len(current) else None})
+    return pd.DataFrame(rows)

@@ -13,7 +13,6 @@ const DRIVER_IMAGES = {
   gasly:          `${BASE}/P/PIEGAS01_Pierre_Gasly/piegas01.png`,
   bearman:        `${BASE}/O/OLIBEA01_Oliver_Bearman/olibea01.png`,
   colapinto:      `${BASE}/F/FRACOL01_Franco_Colapinto/fracol01.png`,
-  arvid_lindblad: `${BASE}/A/ARVLIN01_Arvid_Lindblad/arvlin01.png`,
   sainz:          `${BASE}/C/CARSAI01_Carlos_Sainz/carsai01.png`,
   albon:          `${BASE}/A/ALEALB01_Alexander_Albon/alealb01.png`,
   ocon:           `${BASE}/E/ESTOCO01_Esteban_Ocon/estoco01.png`,

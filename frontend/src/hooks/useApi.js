@@ -7,7 +7,7 @@ import { BASE_URL } from '../constants/teamColors';
 const STATIC_SUFFIX = import.meta.env.VITE_STATIC_API === 'true' ? '.json' : '';
 
 export function useApi(url, { pollInterval } = {}) {
-  const [data, setData] = useState(null);
+  const [result, setResult] = useState({ url: null, data: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const mountedRef = useRef(true);
@@ -26,7 +26,7 @@ export function useApi(url, { pollInterval } = {}) {
       })
       .then((json) => {
         if (mountedRef.current) {
-          setData(json);
+          setResult({ url, data: json });
           setError(null);
           setLoading(false);
         }
@@ -55,5 +55,5 @@ export function useApi(url, { pollInterval } = {}) {
     return () => clearInterval(id);
   }, [url, pollInterval, fetchData]);
 
-  return { data, loading, error };
+  return { data: result.url === url ? result.data : null, loading, error };
 }

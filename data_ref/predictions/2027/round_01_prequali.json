@@ -1,0 +1,229 @@
+{
+ "round": 1,
+ "race_name": "Bahrain Grand Prix",
+ "mode": "prequali",
+ "alpha": 0.0,
+ "created_at": "2026-12-26T17:01:37+00:00",
+ "rows": [
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "hamilton",
+   "constructor_id": "ferrari",
+   "final_score": 0.944,
+   "rationale": "driver_points_form:+0.89; team_points_form:+0.28; team_form:+0.21"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "leclerc",
+   "constructor_id": "ferrari",
+   "final_score": 0.941,
+   "rationale": "driver_points_form:+0.92; team_points_form:+0.29; team_form:+0.22"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "antonelli",
+   "constructor_id": "mercedes",
+   "final_score": 0.7758,
+   "rationale": "driver_points_form:+1.10; team_points_form:+0.29; quali_form:-0.18"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "russell",
+   "constructor_id": "mercedes",
+   "final_score": 0.7433,
+   "rationale": "driver_points_form:+0.86; team_points_form:+0.27; quali_form:+0.09"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "norris",
+   "constructor_id": "mclaren",
+   "final_score": 0.6977,
+   "rationale": "driver_points_form:+0.94; team_points_form:+0.29; driver_form:+0.05"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "piastri",
+   "constructor_id": "mclaren",
+   "final_score": 0.6923,
+   "rationale": "driver_points_form:+0.87; team_points_form:+0.28; circuit_affinity:+0.09"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "max_verstappen",
+   "constructor_id": "red_bull",
+   "final_score": 0.6486,
+   "rationale": "driver_points_form:+0.89; team_points_form:+0.29; team_form:+0.09"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "hadjar",
+   "constructor_id": "red_bull",
+   "final_score": 0.3443,
+   "rationale": "driver_points_form:+0.43; team_points_form:+0.27; team_form:+0.13"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "arvid_lindblad",
+   "constructor_id": "rb",
+   "final_score": -0.7734,
+   "rationale": "driver_points_form:-0.24; team_points_form:-0.09; team_form:+0.06"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "camara",
+   "constructor_id": "haas",
+   "final_score": -0.8031,
+   "rationale": "team_points_form:-0.15; team_form:+0.06; driver_points_form:-0.05"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "lawson",
+   "constructor_id": "rb",
+   "final_score": -0.8737,
+   "rationale": "driver_points_form:-0.20; team_points_form:-0.12; circuit_affinity:-0.11"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "colapinto",
+   "constructor_id": "alpine",
+   "final_score": -0.8827,
+   "rationale": "driver_points_form:-0.35; team_points_form:-0.12; quali_form:+0.09"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "gasly",
+   "constructor_id": "alpine",
+   "final_score": -1.1294,
+   "rationale": "driver_points_form:-0.42; team_points_form:-0.14; quali_form:+0.09"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "bearman",
+   "constructor_id": "haas",
+   "final_score": -1.1701,
+   "rationale": "driver_points_form:-0.44; team_points_form:-0.13; quali_form:-0.06"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "hulkenberg",
+   "constructor_id": "audi",
+   "final_score": -1.2693,
+   "rationale": "driver_points_form:-0.55; team_points_form:-0.17; quali_form:+0.09"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "bortoleto",
+   "constructor_id": "audi",
+   "final_score": -1.3621,
+   "rationale": "driver_points_form:-0.52; team_points_form:-0.16; circuit_affinity:-0.10"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "sainz",
+   "constructor_id": "williams",
+   "final_score": -1.4861,
+   "rationale": "driver_points_form:-0.49; team_points_form:-0.17; team_form:-0.15"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "albon",
+   "constructor_id": "williams",
+   "final_score": -1.9141,
+   "rationale": "driver_points_form:-0.70; team_points_form:-0.18; team_form:-0.17"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "alonso",
+   "constructor_id": "aston_martin",
+   "final_score": -2.0421,
+   "rationale": "driver_points_form:-0.72; team_form:-0.22; team_points_form:-0.21"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "stroll",
+   "constructor_id": "aston_martin",
+   "final_score": -2.0856,
+   "rationale": "driver_points_form:-0.73; team_form:-0.21; team_points_form:-0.20"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "bottas",
+   "constructor_id": "cadillac",
+   "final_score": -2.0856,
+   "rationale": "driver_points_form:-0.73; team_form:-0.21; team_points_form:-0.20"
+  },
+  {
+   "season": 2027,
+   "round": 1,
+   "race_name": "Bahrain Grand Prix",
+   "circuit_id": "bahrain",
+   "driver_id": "perez",
+   "constructor_id": "cadillac",
+   "final_score": -2.1537,
+   "rationale": "driver_points_form:-0.74; team_points_form:-0.21; team_form:-0.20"
+  }
+ ]
+}
