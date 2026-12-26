@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from f1 import backtest, data, model, title
+from f1 import backtest, data, model, schedule, title
 from f1.due import current_race, freeze_time
 
 OUT = data.ROOT / "frontend" / "public" / "api"
@@ -34,10 +34,13 @@ def _int(value):
 
 
 class Site:
-    def __init__(self, now: datetime | None = None, out: Path = OUT, predictions: Path | None = None):
+    def __init__(self, now: datetime | None = None, out: Path = OUT, predictions: Path | None = None,
+                 season: dict | None = None):
         self.now = now or datetime.now(timezone.utc)
         self.out = Path(out)
-        self.season = data.load_season()
+        self.predictions = predictions
+        self.season = season or data.load_season()
+        self.archived = bool(self.season.get("archived"))  # a past season: show what was published, predict nothing
         self.year = self.season["season"]
         self.results = data.load_results()
         self.qualifying = data.load_qualifying(self.year)
@@ -182,11 +185,14 @@ class Site:
         for race in self.races:
             rnd, start, quali = race["round"], _time(race["race_start_utc"]), _time(race["quali_start_utc"])
             pre, post = self.stored(rnd, "prequali"), self.stored(rnd, "postquali")
-            pre_at = pre["created_at"] if pre else (freeze_time(race) - timedelta(days=2)).isoformat()
-            post_at = post["created_at"] if post else (quali + timedelta(hours=3)).isoformat()
+            if self.archived:  # only what was actually published before the race
+                pre_at, post_at = pre and pre["created_at"], post and post["created_at"]
+            else:
+                pre_at = pre["created_at"] if pre else (freeze_time(race) - timedelta(days=2)).isoformat()
+                post_at = post["created_at"] if post else (quali + timedelta(hours=3)).isoformat()
             # completed as soon as the result is stored, not after a fixed delay
             result_at = (start + timedelta(hours=2 if rnd in self.done else 14)).isoformat()
-            available = {k: self.now >= _time(v) for k, v in
+            available = {k: v is not None and self.now >= _time(v) for k, v in
                          (("prequali", pre_at), ("postquali", post_at), ("result", result_at))}
             phase = ("completed" if available["result"] else "postquali" if available["postquali"]
                      else "prequali" if available["prequali"] else "upcoming")
@@ -201,6 +207,7 @@ class Site:
                 "prequali_at_utc": pre_at, "postquali_at_utc": post_at, "result_at_utc": result_at,
                 "prequali_available": available["prequali"], "postquali_available": available["postquali"],
                 "result_available": available["result"], "phase": phase,
+                "has_qualifying_prediction": self.stored(rnd, "qualifying") is not None,
             })
         return races
 
@@ -327,20 +334,15 @@ class Site:
         return {"season": self.year, "source": source, "label": label, "rounds": rounds, "overall": overall}
 
     # ── build ───────────────────────────────────────────────────────────────
-    def build(self, scores: pd.DataFrame | None = None) -> None:
-        if scores is None:
-            scores = backtest.walk_forward(self.results)
-        self.make_predictions()
-        self.files: dict[str, str] = {}
+    def pages(self, scores: pd.DataFrame) -> tuple[list[dict], list[dict]]:
+        """The pages every season has: calendar, standings, results, drivers, predictions, accuracy."""
         calendar, results = self.calendar(), self.race_results()
         drivers, constructors = self.standings()
-        forecast = self.title_forecast(drivers, constructors)
         cancelled = [{"name": r["name"], "short": r["short"], "date": r["date"]}
                      for r in self.season["races"] if r.get("cancelled")]
         self.write("calendar", {"season": self.year, "races": calendar, "cancelled": cancelled})
         self.write("standings/drivers", {"season": self.year, "drivers": drivers})
         self.write("standings/constructors", {"season": self.year, "constructors": constructors})
-        self.write("title-forecast", forecast)
         self.write("race-results", {"season": self.year, "races": results})
         for standing in drivers:
             self.write(f"drivers/{standing['driver_id']}", self.profile(standing, results))
@@ -369,7 +371,16 @@ class Site:
         for item in accuracy:
             self.write(f"predictions/{item['round']}/accuracy", item)
         self.write("predictions/accuracy", accuracy)
+        self.write("metrics", self.metrics(results, scores))
+        return drivers, constructors
 
+    def build(self, scores: pd.DataFrame | None = None) -> None:
+        if scores is None:
+            scores = backtest.walk_forward(self.results)
+        self.make_predictions()
+        self.files: dict[str, str] = {}
+        drivers, constructors = self.pages(scores)
+        self.write("title-forecast", self.title_forecast(drivers, constructors))
         upcoming = self.next_race()
         if upcoming:
             pre = self.stored(upcoming["round"], "prequali")
@@ -378,7 +389,14 @@ class Site:
                 if payload:
                     self.write(path, payload)
 
-        self.write("metrics", self.metrics(results, scores))
+        # past seasons live under api/<year>/ with the same layout
+        past = schedule.archived_seasons(self.store.parent)
+        for year in past:
+            archive = Site(self.now, self.out, self.predictions, schedule.load_archive(year))
+            archive.files = {}
+            archive.pages(scores)
+            self.files.update({f"{year}/{path}": text for path, text in archive.files.items()})
+        self.write("seasons", {"current": self.year, "past": past})
 
         # Keep the last run time when nothing else changed, so a run with no new data leaves the files untouched.
         old = self.existing()

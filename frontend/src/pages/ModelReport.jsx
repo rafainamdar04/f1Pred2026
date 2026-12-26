@@ -135,31 +135,37 @@ function AccuracyTimeline({ rounds }) {
   );
 }
 
-/* ── Pipeline status ── */
-function PipelineGrid({ status }) {
-  const lastRun = status?.last_pipeline_run ? new Date(status.last_pipeline_run).toLocaleString() : null;
-  const isRunning = status?.status === 'running';
-
-  const pipes = [
-    { title: 'Pre-Quali', schedule: 'Before qualifying', ok: !!lastRun, text: lastRun || 'Awaiting run', color: lastRun ? '#34d058' : '#F59E0B' },
-    { title: 'Post-Quali', schedule: 'After qualifying', ok: false, text: 'Awaiting qualifying', color: '#F59E0B' },
-    { title: 'Retrain', schedule: 'Every data update', ok: !!lastRun, text: lastRun || 'Not yet run', color: lastRun ? '#34d058' : '#F59E0B' },
-    { title: 'Pipeline', schedule: status?.next_scheduled ? new Date(status.next_scheduled).toLocaleString() : 'Scheduled', ok: !isRunning, text: isRunning ? 'Running…' : (status?.status || 'Idle'), color: isRunning ? '#E10600' : '#34d058' },
-  ];
-
+/* ── Last season: predictions published before each race ── */
+function PublishedSeason() {
+  const { data: seasons } = useApi('/api/seasons');
+  const year = seasons?.past?.[0];
+  const { data: past } = useApi(year ? `/api/${year}/metrics` : null);
+  if (!past || past.source !== 'live' || !past.rounds?.length) return null;
+  const n = past.rounds.length;
+  const cards = [
+    { mode: 'prequali', title: 'Before qualifying' },
+    { mode: 'postquali', title: 'After qualifying' },
+  ].map(({ mode, title }) => ({ title, m: past.overall?.[mode] ?? {} }));
   return (
-    <div className="m-two" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-      {pipes.map(p => (
-        <div key={p.title} style={{ ...S.card, padding: '18px 20px' }}>
-          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#fff', marginBottom: '4px' }}>{p.title}</div>
-          <div style={{ fontFamily: "'DM Mono', monospace", fontSize: '10px', color: '#444', marginBottom: '10px' }}>{p.schedule}</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '10px', fontWeight: 500 }}>
-            <div style={{ width: '5px', height: '5px', borderRadius: '50%', flexShrink: 0, background: p.color, animation: isRunning && p.title === 'Pipeline' ? 'livepulse 2s ease-in-out infinite' : 'none' }} />
-            <span style={{ color: p.color }}>{p.text}</span>
+    <div style={{ marginBottom: '36px' }}>
+      <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '6px' }}>
+        {year} season: predictions published before each race
+      </div>
+      <div style={{ fontSize: '11px', color: '#555', marginBottom: '14px' }}>
+        {n} races with both predictions frozen before the start. Not a backtest: these were on the site at the time.
+      </div>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
+        {cards.map(({ title, m }) => (
+          <div key={title} style={{ ...S.card, padding: '18px 20px' }}>
+            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#fff', marginBottom: '10px' }}>{title}</div>
+            <div style={{ display: 'flex', gap: '24px', fontFamily: "'DM Mono', monospace", fontSize: '12px', color: '#888' }}>
+              <span>Top 3: <b style={{ color: '#fff' }}>{((m.top3_hit ?? 0) * 100).toFixed(0)}%</b></span>
+              <span>NDCG: <b style={{ color: '#fff' }}>{(m.ndcg ?? 0).toFixed(2)}</b></span>
+              <span>Error: <b style={{ color: '#fff' }}>{(m.mae ?? 0).toFixed(1)} places</b></span>
+            </div>
           </div>
-        </div>
-      ))}
-      <style>{`@keyframes livepulse { 0%,100% { box-shadow: 0 0 0 0 rgba(52,208,88,.5); } 50% { box-shadow: 0 0 0 5px rgba(52,208,88,0); } }`}</style>
+        ))}
+      </div>
     </div>
   );
 }
@@ -167,7 +173,6 @@ function PipelineGrid({ status }) {
 /* ── Main ── */
 export function ModelReport() {
   const { data: metrics, loading: metricsLoading } = useApi('/api/metrics');
-  const { data: status } = useApi('/api/status');
 
   if (metricsLoading) {
     return (
@@ -198,7 +203,7 @@ export function ModelReport() {
         <SectionHeader
           eyebrow="ML System"
           title="Model Dashboard"
-          meta={`${metrics?.label ?? ''}\nUpdated daily · more often on race weekends`}
+          meta={`${metrics?.label ?? ''}\nUpdated within the hour after each session`}
         />
 
         {/* 4 metric cards */}
@@ -223,11 +228,8 @@ export function ModelReport() {
         {/* Accuracy timeline */}
         <AccuracyTimeline rounds={rounds} />
 
-        {/* Pipeline status */}
-        <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '16px' }}>
-          Pipeline Status
-        </div>
-        <PipelineGrid status={status} />
+        {/* Last season, as published */}
+        <PublishedSeason />
       </div>
     </div>
   );

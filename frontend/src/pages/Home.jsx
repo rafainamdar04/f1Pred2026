@@ -42,7 +42,7 @@ function CountdownPanel({ raceStartUtc }) {
   const t = useCountdown(raceStartUtc);
 
   const localTime = (() => {
-    if (!raceStartUtc) return '—';
+    if (!raceStartUtc) return '-';
     const d = new Date(new Date(raceStartUtc).getTime() + tzOffset * 3600000);
     const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()} · ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;
@@ -307,6 +307,11 @@ export function Home() {
   const { data: status } = useApi('/api/status');
   const { data: raceResults } = useApi('/api/race-results');
   const { data: forecast } = useApi('/api/title-forecast');
+  const { data: seasons } = useApi('/api/seasons');
+  // before the first race, the standings panel shows last season's final table instead of zeros
+  const lastSeason = status && !(status.rounds_completed > 0) ? seasons?.past?.[0] : null;
+  const { data: pastDrivers } = useApi(lastSeason ? `/api/${lastSeason}/standings/drivers` : null);
+  const { data: pastTeams } = useApi(lastSeason ? `/api/${lastSeason}/standings/constructors` : null);
 
   const predictions = nextPred || prePred;
   const round = predictions?.round;
@@ -323,8 +328,9 @@ export function Home() {
   const hitRate = metrics?.overall?.prequali?.top3_hit ?? null;
   const topDriver = driverStandings?.drivers?.find(d => d.points > 0);
   const topTeam = constructorStandings?.constructors?.find(t => t.points > 0);
-  const drivers = driverStandings?.drivers || [];
-  const constructors = constructorStandings?.constructors || [];
+  const drivers = (lastSeason ? pastDrivers : driverStandings)?.drivers || [];
+  const constructors = (lastSeason ? pastTeams : constructorStandings)?.constructors || [];
+  const standingsTag = lastSeason ? `${lastSeason} final` : `R${roundsComplete}`;
   const maxDrvPts = drivers[0]?.points || 1;
   const maxTeamPts = constructors[0]?.points || 1;
   const p2Gap = drivers.length >= 2 ? (drivers[0]?.points ?? 0) - (drivers[1]?.points ?? 0) : null;
@@ -336,7 +342,7 @@ export function Home() {
   const animHitPct = useCountUp(hitRate != null ? Math.round(hitRate * 100) : 0);
 
   const formatDate = (d) => {
-    if (!d) return '—';
+    if (!d) return '-';
     const dt = new Date(d);
     return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   };
@@ -378,7 +384,7 @@ export function Home() {
           </div>
 
           <div style={{ fontSize: '12px', color: '#888', marginBottom: '32px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ color: '#444' }}>—</span>
+            <span style={{ color: '#444' }}>-</span>
             {race?.name || (calendar ? `${calendar.season} Season` : '')}
           </div>
 
@@ -405,7 +411,7 @@ export function Home() {
                   </div>
                 )}
                 <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#27F4D2' }}>
-                  {modelPick ? modelPick.driver_id.split('_').pop().toUpperCase() : '—'}
+                  {modelPick ? modelPick.driver_id.split('_').pop().toUpperCase() : '-'}
                 </div>
               </div>
               <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Model's pick · P1</div>
@@ -441,9 +447,9 @@ export function Home() {
       }}>
         {[
           { val: animRounds, lbl: 'Races complete' },
-          { val: topDriver ? `${animLeaderPts}` : '—', lbl: topDriver ? `${topDriver.driver_name || topDriver.driver_id} pts` : 'Championship leader', color: '#27F4D2' },
-          { val: topTeam ? `${animTeamPts}` : '—', lbl: topTeam ? `${topTeam.constructor_name} WCC` : 'Constructors leader' },
-          { val: hitRate !== null ? `${animHitPct}%` : '—', lbl: metrics?.source === 'backtest' ? 'Backtest top-3 rate' : 'Model top-3 rate', color: '#F59E0B' },
+          { val: topDriver ? `${animLeaderPts}` : '-', lbl: topDriver ? `${topDriver.driver_name || topDriver.driver_id} pts` : 'Championship leader', color: '#27F4D2' },
+          { val: topTeam ? `${animTeamPts}` : '-', lbl: topTeam ? `${topTeam.constructor_name} WCC` : 'Constructors leader' },
+          { val: hitRate !== null ? `${animHitPct}%` : '-', lbl: metrics?.source === 'backtest' ? 'Backtest top-3 rate' : 'Model top-3 rate', color: '#F59E0B' },
         ].map(s => (
           <div key={s.lbl} style={{ background: '#0c0c0c', padding: '22px 24px' }}>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: '36px', color: s.color || '#fff', lineHeight: 1, letterSpacing: '-1px', marginBottom: '6px' }}>{s.val}</div>
@@ -456,7 +462,7 @@ export function Home() {
       <SectionHeader
         eyebrow="FIA Formula One"
         title="Championship Standings"
-        meta={roundsComplete ? `After R${roundsComplete}` : 'Pre-season'}
+        meta={lastSeason ? `${lastSeason} final standings · ${seasons.current} starts soon` : roundsComplete ? `After R${roundsComplete}` : 'Pre-season'}
       />
 
       <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', marginBottom: '80px' }}>
@@ -470,7 +476,7 @@ export function Home() {
                   +{p2Gap} lead
                 </span>
               )}
-              <span style={S.chip('muted')}>WDC · R{roundsComplete}</span>
+              <span style={S.chip('muted')}>WDC · {standingsTag}</span>
             </div>
           </div>
           {drivers.length === 0 ? (
@@ -484,7 +490,7 @@ export function Home() {
         <div style={S.panel}>
           <div style={S.panelHead}>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '16px', color: '#fff' }}>Constructors</div>
-            <span style={S.chip('muted')}>WCC · R{roundsComplete}</span>
+            <span style={S.chip('muted')}>WCC · {standingsTag}</span>
           </div>
           {constructors.length === 0 ? (
             <div style={{ padding: '24px', fontSize: '12px', color: '#444' }}>Loading standings…</div>

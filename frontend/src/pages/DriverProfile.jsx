@@ -3,6 +3,7 @@ import { useApi } from '../hooks/useApi';
 import { useCountUp } from '../hooks/useCountUp';
 import { getTeamColor } from '../constants/teamColors';
 import { getDriverImage } from '../constants/drivers';
+import { useSeason } from '../hooks/useSeason';
 
 const S = {
   wrap: { maxWidth: '1180px', margin: '0 auto', padding: '0 48px' },
@@ -18,7 +19,7 @@ function StatChip({ value, label, highlight }) {
       <div style={{
         fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900,
         fontSize: '28px', color: highlight || '#fff', lineHeight: 1,
-      }}>{value ?? '—'}</div>
+      }}>{value ?? '-'}</div>
       <div style={{
         fontSize: '8px', letterSpacing: '1.8px', textTransform: 'uppercase',
         color: '#444', marginTop: '5px',
@@ -29,12 +30,12 @@ function StatChip({ value, label, highlight }) {
 
 function AnimStatChip({ rawValue, label, highlight, prefix = '' }) {
   const animated = useCountUp(typeof rawValue === 'number' ? rawValue : 0);
-  const display = typeof rawValue === 'number' ? `${prefix}${animated}` : (rawValue ?? '—');
+  const display = typeof rawValue === 'number' ? `${prefix}${animated}` : (rawValue ?? '-');
   return <StatChip value={display} label={label} highlight={highlight} />;
 }
 
 function DeltaBadge({ delta }) {
-  if (delta === null || delta === undefined) return <span style={{ color: '#333' }}>—</span>;
+  if (delta === null || delta === undefined) return <span style={{ color: '#333' }}>-</span>;
   if (delta === 0) return <span style={{ color: '#555', fontFamily: "'DM Mono', monospace", fontSize: '12px' }}>±0</span>;
   const up = delta > 0;
   return (
@@ -48,7 +49,7 @@ function DeltaBadge({ delta }) {
 }
 
 function ErrorBadge({ error }) {
-  if (error === null || error === undefined) return <span style={{ color: '#333' }}>—</span>;
+  if (error === null || error === undefined) return <span style={{ color: '#333' }}>-</span>;
   const color = error <= 2 ? '#34d058' : error <= 4 ? '#f0b429' : '#E10600';
   return (
     <span style={{ color, fontFamily: "'DM Mono', monospace", fontSize: '12px' }}>
@@ -61,23 +62,23 @@ function StatusBadge({ status }) {
   const finished = status === 'Finished' || status === 'Lapped';
   const color = finished ? '#444' : '#E10600';
   return (
-    <span style={{ fontSize: '10px', color, letterSpacing: '.5px' }}>{status || '—'}</span>
+    <span style={{ fontSize: '10px', color, letterSpacing: '.5px' }}>{status || '-'}</span>
   );
 }
 
 function AccuracyStrip({ accuracy, tc }) {
   if (!accuracy) return null;
   const stats = [
-    { val: accuracy.prequali_mae != null ? accuracy.prequali_mae.toFixed(1) : '—', lbl: 'Pre-Q MAE' },
-    { val: accuracy.postquali_mae != null ? accuracy.postquali_mae.toFixed(1) : '—', lbl: 'Post-Q MAE' },
+    { val: accuracy.prequali_mae != null ? accuracy.prequali_mae.toFixed(1) : '-', lbl: 'Pre-Q MAE' },
+    { val: accuracy.postquali_mae != null ? accuracy.postquali_mae.toFixed(1) : '-', lbl: 'Post-Q MAE' },
     {
       val: accuracy.prequali_within2_rate != null
-        ? `${(accuracy.prequali_within2_rate * 100).toFixed(0)}%` : '—',
+        ? `${(accuracy.prequali_within2_rate * 100).toFixed(0)}%` : '-',
       lbl: 'Pre-Q within ±2',
     },
     {
       val: accuracy.postquali_within2_rate != null
-        ? `${(accuracy.postquali_within2_rate * 100).toFixed(0)}%` : '—',
+        ? `${(accuracy.postquali_within2_rate * 100).toFixed(0)}%` : '-',
       lbl: 'Post-Q within ±2',
     },
   ];
@@ -109,7 +110,8 @@ function AccuracyStrip({ accuracy, tc }) {
 
 export function DriverProfile() {
   const { driverId } = useParams();
-  const { data: profile, loading, error } = useApi(`/api/drivers/${driverId}`);
+  const { season, api, link } = useSeason();
+  const { data: profile, loading, error } = useApi(api(`/api/drivers/${driverId}`));
 
   if (loading) {
     return (
@@ -123,7 +125,7 @@ export function DriverProfile() {
     return (
       <div style={S.wrap}>
         <div style={S.page}>
-          <Link to="/drivers" style={{ fontSize: '11px', color: '#444', textDecoration: 'none', letterSpacing: '1px' }}>
+          <Link to={link('/drivers')} style={{ fontSize: '11px', color: '#444', textDecoration: 'none', letterSpacing: '1px' }}>
             ← Drivers
           </Link>
           <div style={{ marginTop: '40px', color: '#444', fontSize: '13px' }}>Driver not found.</div>
@@ -140,13 +142,13 @@ export function DriverProfile() {
     <div style={S.wrap}>
       <div style={S.page}>
         {/* Back link */}
-        <Link to="/drivers" style={{
+        <Link to={link('/drivers')} style={{
           fontSize: '10px', fontWeight: 600, letterSpacing: '2px',
           textTransform: 'uppercase', color: '#444', textDecoration: 'none',
           display: 'inline-flex', alignItems: 'center', gap: '6px',
           marginBottom: '32px',
         }}>
-          <span style={{ fontSize: '14px' }}>←</span> Drivers
+          <span style={{ fontSize: '14px' }}>←</span> Drivers{season ? ` · ${season} season` : ''}
         </Link>
 
         {/* Header card */}
@@ -229,7 +231,7 @@ export function DriverProfile() {
           </div>
         </div>
 
-        {/* Season stats — animated */}
+        {/* Season stats, animated */}
         <div className="m-two" style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(6, 1fr)',
@@ -277,10 +279,10 @@ export function DriverProfile() {
                       {r.race_name.replace(' Grand Prix', ' GP')}
                     </td>
                     <td style={{ padding: '11px 16px', fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '16px', color: '#555' }}>
-                      {r.grid_position != null ? `P${r.grid_position}` : '—'}
+                      {r.grid_position != null ? `P${r.grid_position}` : '-'}
                     </td>
                     <td style={{ padding: '11px 16px', fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '16px', color: r.finish_position === 1 ? tc : '#fff' }}>
-                      {r.finish_position != null ? `P${r.finish_position}` : '—'}
+                      {r.finish_position != null ? `P${r.finish_position}` : '-'}
                     </td>
                     <td style={{ padding: '11px 16px' }}>
                       <DeltaBadge delta={r.position_delta} />
@@ -292,10 +294,10 @@ export function DriverProfile() {
                       <StatusBadge status={r.status} />
                     </td>
                     <td style={{ padding: '11px 16px', fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#555' }}>
-                      {r.prequali_rank != null ? `P${r.prequali_rank}` : '—'}
+                      {r.prequali_rank != null ? `P${r.prequali_rank}` : '-'}
                     </td>
                     <td style={{ padding: '11px 16px', fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#555' }}>
-                      {r.postquali_rank != null ? `P${r.postquali_rank}` : '—'}
+                      {r.postquali_rank != null ? `P${r.postquali_rank}` : '-'}
                     </td>
                     <td style={{ padding: '11px 16px' }}>
                       <ErrorBadge error={r.prequali_error} />

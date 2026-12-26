@@ -79,6 +79,27 @@ def test_preseason_site(sandbox, tmp_path, scores):
     assert read(out, "status")["last_pipeline_run"] == stamp
 
 
+def test_past_season_shows_only_what_was_published(sandbox, tmp_path, scores):
+    (sandbox / "archive").mkdir()
+    shutil.copy(data.ROOT / "data_ref" / "archive" / "season_2026.json", sandbox / "archive")
+    shutil.copytree(data.ROOT / "data_ref" / "predictions" / "2026", tmp_path / "pred" / "2026")
+    out = tmp_path / "api"
+    publish.Site(PRESEASON, out, tmp_path / "pred").build(scores)
+    assert read(out, "seasons") == {"current": 2027, "past": [2026]}
+    races = read(out, "2026/calendar")["races"]
+    assert len(races) == 23 and all(r["phase"] == "completed" for r in races)
+    published = {r["round"] for r in races if r["prequali_available"]}
+    assert published == {7, 8, 9, 10, 11}  # nothing is made up for rounds the site never predicted
+    assert {r["round"] for r in races if r["postquali_available"]} == {7, 8, 9, 10}
+    assert not any(r["has_qualifying_prediction"] for r in races)
+    assert not (out / "2026/predictions/next").exists() and not (out / "2026/title-forecast.json").exists()
+    metrics = read(out, "2026/metrics")
+    assert metrics["source"] == "live" and [r["round"] for r in metrics["rounds"]] == [7, 8, 9, 10]
+    assert [a["round"] for a in read(out, "2026/predictions/accuracy")] == [7, 8, 9, 10, 11]
+    assert read(out, "2026/standings/drivers")["drivers"][0]["driver_id"] == "antonelli"
+    assert not (tmp_path / "pred" / "2026" / "round_01_prequali.json").exists()
+
+
 def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
     out, store = tmp_path / "api", tmp_path / "pred"
     publish.Site(PRESEASON, out, store).build(scores)

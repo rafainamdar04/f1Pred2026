@@ -85,6 +85,8 @@ def update(now: datetime | None = None) -> int:
         for note in schedule.sync(now=now):
             print(f"[calendar] {note}")
         table = data.ingest(now=now)
+        for note in schedule.ensure_archives():
+            print(f"[archive] {note}")
         season = data.load_season()
         official = data.fetch_standings(season["season"])
     except data.DataError as error:

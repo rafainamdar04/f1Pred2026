@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../hooks/useApi';
 import { getTeamColor } from '../constants/teamColors';
+import { useSeason } from '../hooks/useSeason';
+import { SeasonSwitch } from '../components/SeasonSwitch';
 
 const S = {
   wrap: { maxWidth: '1180px', margin: '0 auto', padding: '0 48px' },
@@ -16,7 +18,7 @@ const S = {
 };
 
 const fmtDate = (d) => {
-  if (!d) return '—';
+  if (!d) return '-';
   return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
@@ -57,7 +59,7 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
 
       {/* Race name */}
       <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '18px', color: '#fff', marginBottom: '10px' }}>
-        {race.name?.replace(' Grand Prix', '') || '—'} GP
+        {race.name?.replace(' Grand Prix', '') || '-'} GP
       </div>
 
       {/* Race winner */}
@@ -110,7 +112,7 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
                   {i + 1}. {id.toUpperCase()}
                 </div>
               ))}
-              {ids.length === 0 && <div style={{ fontSize: '11px', color: '#444' }}>—</div>}
+              {ids.length === 0 && <div style={{ fontSize: '11px', color: '#444' }}>-</div>}
             </div>
           ))}
         </div>
@@ -140,7 +142,7 @@ function UpcomingRaceCard({ race, onClick }) {
         </div>
       </div>
       <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '18px', color: '#555', marginBottom: '8px' }}>
-        {race.name?.replace(' Grand Prix', '') || '—'} GP
+        {race.name?.replace(' Grand Prix', '') || '-'} GP
       </div>
       <div style={{ fontSize: '11px', color: '#333' }}>{fmtDate(race.date)}</div>
     </div>
@@ -149,11 +151,12 @@ function UpcomingRaceCard({ race, onClick }) {
 
 export function Archive() {
   const navigate = useNavigate();
-  const { data: calendar }    = useApi('/api/calendar');
-  const { data: history }     = useApi('/api/predictions/history');
-  const { data: results }     = useApi('/api/race-results');
-  const { data: allAccuracy } = useApi('/api/predictions/accuracy');
-  const { data: status }      = useApi('/api/status');
+  const { isPast, api, link } = useSeason();
+  const { data: calendar }    = useApi(api('/api/calendar'));
+  const { data: history }     = useApi(api('/api/predictions/history'));
+  const { data: results }     = useApi(api('/api/race-results'));
+  const { data: allAccuracy } = useApi(api('/api/predictions/accuracy'));
+  const { data: status }      = useApi(isPast ? null : '/api/status');
 
   const accuracyByRound = {};
   if (allAccuracy) allAccuracy.forEach(a => { accuracyByRound[a.round] = a; });
@@ -207,11 +210,12 @@ export function Archive() {
           <div>
             <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ width: '14px', height: '1px', background: '#E10600', display: 'inline-block' }} />
-              Season History
+              {calendar?.season} Season History
             </div>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 'clamp(24px, 2.5vw, 36px)', color: '#fff', letterSpacing: '-.5px', lineHeight: 1 }}>Season Archive</div>
           </div>
           <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', lineHeight: 1.8, fontFamily: "'DM Mono', monospace" }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}><SeasonSwitch /></div>
             {completedRaces.length} / {allCalendarRaces.length} races complete<br />
             {sprintRounds > 0 && `${sprintRounds} sprint weekends · `}
             {overallHits !== null ? `${overallHits}/${totalPossible} top-3 hits` : 'All predictions & results'}
@@ -222,7 +226,7 @@ export function Archive() {
         {completedRaces.length > 0 && (
           <div style={{ marginBottom: '52px' }}>
             <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '16px' }}>
-              Completed — {completedRaces.length} races
+              Completed: {completedRaces.length} races
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
               {completedRaces.map(calRace => {
@@ -233,7 +237,7 @@ export function Archive() {
                     race={race}
                     calRace={calRace}
                     accuracy={accuracyByRound[calRace.round] ?? null}
-                    onClick={() => navigate(`/race/${calRace.round}`)}
+                    onClick={() => navigate(link(`/race/${calRace.round}`))}
                   />
                 );
               })}
@@ -245,14 +249,14 @@ export function Archive() {
         {upcomingRaces.length > 0 && (
           <div style={{ marginBottom: '52px' }}>
             <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#333', marginBottom: '16px' }}>
-              Remaining — {upcomingRaces.length} races
+              Remaining: {upcomingRaces.length} races
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '8px' }}>
               {upcomingRaces.map(race => (
                 <UpcomingRaceCard
                   key={race.round}
                   race={race}
-                  onClick={() => navigate(`/race/${race.round}`)}
+                  onClick={() => navigate(link(`/race/${race.round}`))}
                 />
               ))}
             </div>

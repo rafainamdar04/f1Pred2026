@@ -5,7 +5,6 @@ import { ModelReport } from './pages/ModelReport';
 import { Drivers } from './pages/Drivers';
 import { DriverProfile } from './pages/DriverProfile';
 import { Archive } from './pages/Archive';
-import { useApi } from './hooks/useApi';
 
 const NAV_LINKS = [
   { to: '/', label: 'Dashboard', exact: true },
@@ -17,14 +16,10 @@ const NAV_LINKS = [
 
 function NavBar() {
   const { pathname } = useLocation();
-  const { data: pipelineStatus } = useApi('/api/status');
 
   const isActive = ({ to, exact }) =>
     exact ? pathname === to : pathname === to || pathname.startsWith(to + '/');
 
-  const isRunning = pipelineStatus?.status === 'running';
-  const dotColor = isRunning ? '#E10600' : '#34d058';
-  const statusText = isRunning ? 'Pipeline running' : 'Live';
 
   return (
     <nav className="m-nav" style={{
@@ -68,19 +63,6 @@ function NavBar() {
           );
         })}
       </div>
-
-      {/* Live dot */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '11px', color: '#444', fontFamily: "'DM Mono', monospace" }}>
-        <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: dotColor, flexShrink: 0, animation: 'livepulse 2.2s ease-in-out infinite' }} />
-        <span className="m-hide">{statusText}</span>
-      </div>
-
-      <style>{`
-        @keyframes livepulse {
-          0%,100% { box-shadow: 0 0 0 0 rgba(52,208,88,.5); }
-          50%      { box-shadow: 0 0 0 5px rgba(52,208,88,0); }
-        }
-      `}</style>
     </nav>
   );
 }

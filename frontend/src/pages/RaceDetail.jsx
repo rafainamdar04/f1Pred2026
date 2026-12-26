@@ -5,6 +5,8 @@ import { getTeamColor } from '../constants/teamColors';
 import { getCircuitSvg } from '../constants/circuits';
 import { computeRacePhase } from '../utils/phase';
 import { getDriverImage } from '../constants/drivers';
+import { useSeason } from '../hooks/useSeason';
+import { SeasonSwitch } from '../components/SeasonSwitch';
 
 const S = {
   wrap: { maxWidth: '1180px', margin: '0 auto', padding: '0 48px' },
@@ -43,7 +45,7 @@ function CircuitCard({ race, selected, status, onClick }) {
   const isDone = status === 'done';
 
   const fmtDate = (d) => {
-    if (!d) return '—';
+    if (!d) return '-';
     return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   };
 
@@ -258,7 +260,7 @@ function PredCol({ title, rows, updatedAt, subtitle = null, showDelta = false, p
                 fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '14px', textAlign: 'right',
                 color: delta > 0 ? '#34d058' : delta < 0 ? '#E10600' : '#444',
               }}>
-                {delta > 0 ? `↑${delta}` : delta < 0 ? `↓${Math.abs(delta)}` : '—'}
+                {delta > 0 ? `↑${delta}` : delta < 0 ? `↓${Math.abs(delta)}` : '-'}
               </div>
             ) : (
               row.points > 0 ? (
@@ -356,7 +358,6 @@ function SessionSchedule({ race }) {
         background: 'rgba(225,6,0,.03)',
         display: 'flex', alignItems: 'center', gap: '10px',
       }}>
-        <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#E10600', flexShrink: 0 }} />
         <div style={{ fontSize: '11px', color: '#555' }}>
           Pre-qualifying prediction opens {fmtOpen(race.prequali_at_utc)}
         </div>
@@ -382,12 +383,13 @@ function StageHeader({ label, note }) {
 export function RaceDetail() {
   const { round: roundParam } = useParams();
   const navigate = useNavigate();
-  const { data: calendar } = useApi('/api/calendar');
-  const { data: status } = useApi('/api/status');
-  const { data: results } = useApi('/api/race-results');
+  const { isPast, api, link } = useSeason();
+  const { data: calendar } = useApi(api('/api/calendar'));
+  const { data: status } = useApi(isPast ? null : '/api/status');
+  const { data: results } = useApi(api('/api/race-results'));
 
-  const roundsComplete = status?.rounds_completed ?? 0;
-  const statusReady = status != null;
+  const roundsComplete = isPast ? (results?.races?.length ?? 0) : (status?.rounds_completed ?? 0);
+  const statusReady = isPast ? results != null : status != null;
   const resultsRounds = results?.races?.map(r => r.round) ?? [];
 
   const [selectedRound, setSelectedRound] = useState(roundParam ? parseInt(roundParam, 10) : null);
@@ -411,10 +413,11 @@ export function RaceDetail() {
   const { phase, prequali_available: prequaliReady, postquali_available: postqualiReady, result_available: resultReady }
     = computeRacePhase(selectedRace);
 
-  const { data: prequali } = useApi(selectedRound && prequaliReady ? `/api/predictions/${selectedRound}/prequali` : null);
-  const { data: postquali } = useApi(selectedRound && postqualiReady ? `/api/predictions/${selectedRound}/postquali` : null);
-  const { data: qualifying } = useApi(selectedRound && prequaliReady && phase !== 'upcoming' ? `/api/predictions/${selectedRound}/qualifying` : null);
-  const { data: accuracy } = useApi(selectedRound && resultsRounds.includes(selectedRound) ? `/api/predictions/${selectedRound}/accuracy` : null);
+  const { data: prequali } = useApi(selectedRound && prequaliReady ? api(`/api/predictions/${selectedRound}/prequali`) : null);
+  const { data: postquali } = useApi(selectedRound && postqualiReady ? api(`/api/predictions/${selectedRound}/postquali`) : null);
+  const hasQualiPrediction = selectedRace?.has_qualifying_prediction !== false;
+  const { data: qualifying } = useApi(selectedRound && prequaliReady && phase !== 'upcoming' && hasQualiPrediction ? api(`/api/predictions/${selectedRound}/qualifying`) : null);
+  const { data: accuracy } = useApi(selectedRound && resultsRounds.includes(selectedRound) ? api(`/api/predictions/${selectedRound}/accuracy`) : null);
 
   const actualResult = results?.races?.find(r => r.round === selectedRound);
 
@@ -436,7 +439,7 @@ export function RaceDetail() {
       }))
     : [];
 
-  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
 
   return (
     <div style={S.wrap}>
@@ -450,7 +453,10 @@ export function RaceDetail() {
             </div>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 'clamp(24px, 2.5vw, 36px)', color: '#fff', letterSpacing: '-.5px', lineHeight: 1 }}>Race Calendar</div>
           </div>
-          <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', lineHeight: 1.8, fontFamily: "'DM Mono', monospace" }}>Click a circuit to view<br />prediction breakdown</div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px' }}>
+            <SeasonSwitch onChange={(year) => { setSelectedRound(null); navigate(year ? `/race?season=${year}` : '/race', { replace: true }); }} />
+            <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', lineHeight: 1.8, fontFamily: "'DM Mono', monospace" }}>Click a circuit to view<br />prediction breakdown</div>
+          </div>
         </div>
 
         {/* Circuit scroll */}
@@ -466,7 +472,7 @@ export function RaceDetail() {
                   status={status}
                   onClick={() => {
                     setSelectedRound(race.round);
-                    navigate(`/race/${race.round}`, { replace: true });
+                    navigate(link(`/race/${race.round}`), { replace: true });
                   }}
                 />
               );
@@ -537,7 +543,7 @@ export function RaceDetail() {
                 </div>
                 <div style={{ background: '#101010', border: '1px solid rgba(245,158,11,.2)', borderRadius: '3px', overflow: 'hidden' }}>
                   <div style={{ padding: '10px 18px', borderBottom: '1px solid rgba(245,158,11,.15)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#F59E0B' }}>Top 8 — Sprint</div>
+                    <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#F59E0B' }}>Sprint top 8</div>
                     <div style={{ fontSize: '9px', color: '#444' }}>Points awarded: 8-7-6-5-4-3-2-1</div>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
@@ -592,7 +598,7 @@ export function RaceDetail() {
             )}
             {qualifying && <StageHeader label="Race" note={postquali ? 'Predicted again using the real qualifying order' : 'Predicted from the expected qualifying order'} />}
 
-            {/* Comparison grid — gated by race-week phase */}
+            {/* Comparison grid, gated by race-week phase */}
             {(() => {
               const showActual = resultReady && actualRows.length > 0;
               const fmtOpen = (d) => d
