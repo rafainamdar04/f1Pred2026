@@ -6,8 +6,8 @@ name: Update site data
 
 on:
   schedule:
-    - cron: "0 6 * * *"          # daily
-    - cron: "30 */3 * * 5,6,0"   # every 3 hours Fri-Sun, to catch qualifying before the race
+    - cron: "30 */3 * * 5,6,0"   # every 3 hours Fri-Sun: qualifying, sprint and race results
+    - cron: "0 6 * * 1,4"        # Monday for late results, Thursday to flag any still missing
   workflow_dispatch: {}
 
 permissions:

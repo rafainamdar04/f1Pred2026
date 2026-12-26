@@ -25,7 +25,7 @@ The title forecast (`f1/title.py`) simulates the remaining races 20,000 times fr
 3. `f1/backtest.py` walks forward race by race and compares against two baselines: recent points and starting grid.
 4. `f1/publish.py` freezes each prediction (pre-quali when qualifying starts, post-quali when the race starts) and writes the JSON the React site reads.
 
-A GitHub Actions job runs this daily and more often Friday to Sunday. There is no server or database.
+A GitHub Actions job runs this every 3 hours Friday to Sunday, plus Monday and Thursday mornings. It only commits when the data changed. There is no server or database.
 
 ## Run it
 
@@ -33,10 +33,8 @@ A GitHub Actions job runs this daily and more often Friday to Sunday. There is n
 pip install -r requirements-dev.txt
 python -m pytest            # includes a data-leakage test
 python -m f1 update         # download, predict, rebuild site data, rewrite the backtest
-cd frontend && npm ci && VITE_STATIC_API=true npm run dev
+cd frontend && npm ci && npm run dev
 ```
-
-Set the `VITE_STATIC_API=true` environment variable in your host's build settings as well.
 
 ## New season
 

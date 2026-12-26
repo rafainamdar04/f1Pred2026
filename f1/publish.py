@@ -46,9 +46,18 @@ class Site:
         self.drivers = {d["driver_id"]: d for d in self.season["drivers"]}
 
     def write(self, path: str, payload) -> None:
-        file = self.out / f"{path}.json"
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text(json.dumps(payload, ensure_ascii=False, allow_nan=False), encoding="utf-8")
+        self.files[path] = json.dumps(payload, ensure_ascii=False, allow_nan=False)
+
+    def existing(self) -> dict[str, str]:
+        return {f.relative_to(self.out).with_suffix("").as_posix(): f.read_text(encoding="utf-8")
+                for f in self.out.rglob("*.json")} if self.out.exists() else {}
+
+    def next_session(self) -> str | None:
+        for race in self.season["races"]:
+            for key in ("quali_start_utc", "race_start_utc"):
+                if _time(race[key]) > self.now:
+                    return race[key]
+        return None
 
     # ── predictions ─────────────────────────────────────────────────────────
     def next_race(self) -> dict | None:
@@ -162,7 +171,6 @@ class Site:
         last = self.results[self.results.session == "R"].iloc[-1]
         return {"season": self.year, "rounds_completed": len(self.done), "races_remaining": len(remaining),
                 "simulations": title.SIMULATIONS, "form_through": f"{last.race_name} {last.season}",
-                "created_at": self.now.isoformat(timespec="seconds"),
                 "drivers": board(drivers, list(entries.driver_id), out["drivers"],
                                  ["driver_id", "driver_name", "constructor_id", "constructor_name"]),
                 "constructors": board(constructors, list(out["team_names"]), out["teams"],
@@ -195,8 +203,8 @@ class Site:
         return races
 
     # ── standings, results, drivers ─────────────────────────────────────────
-    def standings(self, sessions=("R", "S")) -> tuple[list[dict], list[dict]]:
-        table = self.current[self.current.session.isin(sessions)]
+    def standings(self) -> tuple[list[dict], list[dict]]:
+        table = self.current[self.current.session.isin(("R", "S"))]
         race = table[table.session == "R"]
         entries = dict(self.drivers)
         for row in table.sort_values("round").itertuples():  # latest team, plus any stand-in
@@ -321,22 +329,15 @@ class Site:
         if scores is None:
             scores = backtest.walk_forward(self.results)
         self.make_predictions()
-        shutil.rmtree(self.out, ignore_errors=True)
+        self.files: dict[str, str] = {}
         calendar, results = self.calendar(), self.race_results()
         drivers, constructors = self.standings()
         forecast = self.title_forecast(drivers, constructors)
-        sprint_drivers, sprint_teams = self.standings(("S",))
-        stamp = self.now.isoformat(timespec="seconds")
-        meta = {"season": self.year, "last_updated": stamp}
-        sprints = [r for r in calendar if r["is_sprint"]]
         self.write("calendar", {"season": self.year, "races": calendar})
-        self.write("calendar/sprints", {"season": self.year, "sprint_races": sprints, "total_sprints": len(sprints)})
-        self.write("standings/drivers", {"drivers": drivers, **meta})
-        self.write("standings/constructors", {"constructors": constructors, **meta})
+        self.write("standings/drivers", {"season": self.year, "drivers": drivers})
+        self.write("standings/constructors", {"season": self.year, "constructors": constructors})
         self.write("title-forecast", forecast)
-        self.write("standings/drivers/sprints", {"drivers": sprint_drivers, **meta})
-        self.write("standings/constructors/sprints", {"constructors": sprint_teams, **meta})
-        self.write("race-results", {"races": results, **meta})
+        self.write("race-results", {"season": self.year, "races": results})
         for standing in drivers:
             self.write(f"drivers/{standing['driver_id']}", self.profile(standing, results))
 
@@ -357,14 +358,6 @@ class Site:
                              "final_score": r["final_score"], "alpha": latest["alpha"],
                              "created_at": latest["created_at"]}
                             for i, r in enumerate(latest["rows"], 1)] if rnd in self.done else []
-            if all(stored.values()):
-                before = {r["driver_id"]: (i, r) for i, r in enumerate(stored["prequali"]["rows"], 1)}
-                rows = [{"driver_id": r["driver_id"], "prequali_rank": before.get(r["driver_id"], (0, None))[0],
-                         "postquali_rank": i, "pace_vs_grid": before.get(r["driver_id"], (i, None))[0] - i,
-                         "prequali_score": before[r["driver_id"]][1]["final_score"] if r["driver_id"] in before else 0.0,
-                         "postquali_score": r["final_score"]}
-                        for i, r in enumerate(stored["postquali"]["rows"], 1)]
-                self.write(f"predictions/{rnd}/comparison", {"round": rnd, "race_name": race["name"], "rows": rows})
         self.write("predictions/history", history)
 
         accuracy = [self.accuracy(r, results) for r in self.done]
@@ -377,19 +370,26 @@ class Site:
         if upcoming:
             pre = self.stored(upcoming["round"], "prequali")
             post = self.stored(upcoming["round"], "postquali")
-            for path, payload in (("predictions/next", post or pre), ("predictions/next/prequali", pre),
-                                  ("predictions/next/postquali", post)):
+            for path, payload in (("predictions/next/prequali", pre), ("predictions/next/postquali", post)):
                 if payload:
                     self.write(path, payload)
 
         self.write("metrics", self.metrics(results, scores))
-        self.write("backtest", backtest.summarise(scores))
-        tomorrow = self.now.replace(hour=6, minute=0, second=0, microsecond=0)
-        status = {"status": "idle", "last_pipeline_run": stamp,
-                  "next_scheduled": (tomorrow + timedelta(days=tomorrow <= self.now)).isoformat(),
-                  "rounds_completed": len(self.done), "model_version": stamp, "jobs": {}}
-        self.write("status", status)
-        self.write("pipeline/status", status)
+
+        # Keep the last run time when nothing else changed, so a run with no new data leaves the files untouched.
+        old = self.existing()
+        old_status = json.loads(old["status"]) if "status" in old else {}
+        same = {k: v for k, v in old.items() if k != "status"} == self.files
+        stamp = old_status.get("last_pipeline_run") if same else None
+        self.write("status", {"status": "idle", "last_pipeline_run": stamp or self.now.isoformat(timespec="seconds"),
+                              "next_scheduled": self.next_session(), "rounds_completed": len(self.done)})
+        if old == self.files:
+            return
+        shutil.rmtree(self.out, ignore_errors=True)
+        for path, text in self.files.items():
+            file = self.out / f"{path}.json"
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(text, encoding="utf-8")
 
     def stale_rounds(self) -> list[int]:
         """Races that finished more than three days ago but have no results."""

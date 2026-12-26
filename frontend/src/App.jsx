@@ -17,7 +17,7 @@ const NAV_LINKS = [
 
 function NavBar() {
   const { pathname } = useLocation();
-  const { data: pipelineStatus } = useApi('/api/status', { pollInterval: 30000 });
+  const { data: pipelineStatus } = useApi('/api/status');
 
   const isActive = ({ to, exact }) =>
     exact ? pathname === to : pathname === to || pathname.startsWith(to + '/');

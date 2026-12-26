@@ -6,9 +6,9 @@ import sys
 from f1 import backtest, data, model, publish, title
 
 
-def report() -> None:
+def report(scores=None) -> None:
     results = data.load_results()
-    summary = backtest.summarise(backtest.walk_forward(results))
+    summary = backtest.summarise(backtest.walk_forward(results) if scores is None else scores)
     lines = ["# Backtest", "",
              "Each race is predicted by a model trained only on earlier races. Model settings were compared on "
              "the tuning seasons only. Regenerate with `python -m f1 backtest`.", ""]
@@ -52,10 +52,11 @@ def main(command: str = "update") -> int:
     if command in ("update", "ingest"):
         data.ingest()
     if command in ("update", "publish"):
+        scores = backtest.walk_forward(data.load_results())  # shared by the site and the report
         site = publish.Site()
-        site.build()
+        site.build(scores)
         if command == "update":
-            report()
+            report(scores)
         stale = site.stale_rounds()
         if stale:
             print(f"::error::no results for finished rounds {stale}")

@@ -60,7 +60,7 @@ def test_preseason_site(sandbox, tmp_path, scores):
     calendar = read(out, "calendar")
     assert calendar["season"] == 2027 and len(calendar["races"]) == 24
     assert sum(r["is_sprint"] for r in calendar["races"]) == 10
-    prediction = read(out, "predictions/next")
+    prediction = read(out, "predictions/next/prequali")
     assert prediction["round"] == 1 and prediction["mode"] == "prequali" and len(prediction["rows"]) == 22
     assert not (out / "predictions/next/postquali.json").exists()
     drivers = read(out, "standings/drivers")["drivers"]
@@ -73,6 +73,10 @@ def test_preseason_site(sandbox, tmp_path, scores):
     assert forecast["races_remaining"] == 24
     for board in ("drivers", "constructors"):
         assert sum(r["chance"] for r in forecast[board]) == pytest.approx(1, abs=0.01)
+    # a later run with no new data changes nothing, so the update job has nothing to commit
+    stamp = read(out, "status")["last_pipeline_run"]
+    publish.Site(PRESEASON + timedelta(days=1), out, tmp_path / "pred").build(scores)
+    assert read(out, "status")["last_pipeline_run"] == stamp
 
 
 def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
@@ -104,7 +108,7 @@ def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
     assert read(out, "metrics")["source"] == "live"
     assert read(out, "status")["rounds_completed"] == 1
     assert read(out, "predictions/1/accuracy")["has_prediction"]
-    assert read(out, "predictions/next")["round"] == 2
+    assert read(out, "predictions/next/prequali")["round"] == 2
     assert read(out, "standings/drivers")["drivers"][0]["points"] == 25
     assert read(out, "predictions/2/qualifying")["round"] == 2  # the loop restarts for the next race
     assert read(out, "title-forecast")["races_remaining"] == 23
@@ -114,7 +118,8 @@ def test_no_prediction_is_created_after_the_fact(sandbox, tmp_path, scores):
     out = tmp_path / "api"
     after_quali = datetime.fromisoformat(data.load_season()["races"][0]["quali_start_utc"]) + timedelta(hours=1)
     publish.Site(after_quali, out, tmp_path / "pred").build(scores)
-    assert not (out / "predictions/next.json").exists()
+    assert not (out / "predictions/next/prequali.json").exists()
+    assert not (out / "predictions/next/postquali.json").exists()
 
 
 def test_stale_results_are_reported(sandbox, tmp_path):

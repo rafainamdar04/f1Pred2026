@@ -1,12 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { BASE_URL } from '../constants/teamColors';
 
-// Static-snapshot mode (Option A deploy): the app is served as a pure static
-// site where each API response is a pre-generated `<path>.json` file. In dev /
-// live-backend mode this is unset and requests hit the FastAPI server directly.
-const STATIC_SUFFIX = import.meta.env.VITE_STATIC_API === 'true' ? '.json' : '';
-
-export function useApi(url, { pollInterval } = {}) {
+// Every response is a static `<path>.json` file in public/api, written by `python -m f1 update`.
+export function useApi(url) {
   const [result, setResult] = useState({ url: null, data: null });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -19,7 +14,7 @@ export function useApi(url, { pollInterval } = {}) {
 
   const fetchData = useCallback(() => {
     if (!url) return;
-    fetch(`${BASE_URL}${url}${STATIC_SUFFIX}`)
+    fetch(`${url}.json`)
       .then((res) => {
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         return res.json();
@@ -49,11 +44,7 @@ export function useApi(url, { pollInterval } = {}) {
     setLoading(true);
     setError(null);
     fetchData();
-
-    if (!pollInterval) return;
-    const id = setInterval(fetchData, pollInterval);
-    return () => clearInterval(id);
-  }, [url, pollInterval, fetchData]);
+  }, [url, fetchData]);
 
   return { data: result.url === url ? result.data : null, loading, error };
 }
