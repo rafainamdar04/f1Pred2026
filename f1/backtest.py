@@ -33,7 +33,7 @@ def baseline_order(race: pd.DataFrame, column: str, ascending: bool) -> list[str
 
 
 def walk_forward(results: pd.DataFrame, objective: str = model.OBJECTIVE) -> pd.DataFrame:
-    frame = model.build_features(results)
+    frame = model.add_expected_quali(model.build_features(results))
     out = []
     for (season, rnd), race in frame.groupby(["season", "round"], sort=True):
         if season < FIRST_TEST_SEASON:
@@ -50,6 +50,12 @@ def walk_forward(results: pd.DataFrame, objective: str = model.OBJECTIVE) -> pd.
         booster = model.train(past, model.POST_FEATURES, objective)
         orders["postquali"] = model.predict(booster, race, model.POST_FEATURES).driver_id.tolist()
         orders["grid_baseline"] = baseline_order(race, "grid", ascending=True)
+        quali = race.dropna(subset=["quali_result"])
+        if len(quali) >= 10 and quali.expected_quali.notna().any():
+            actual = dict(zip(quali.driver_id, quali.quali_result))
+            for name, column in (("qualifying", "expected_quali"), ("quali_form_baseline", "driver_quali_form")):
+                out.append({"season": int(season), "round": int(rnd), "model": name, "quali_weight": 0.0,
+                            **score(baseline_order(race, column, ascending=True), actual)})
         for name, order in orders.items():
             out.append({"season": int(season), "round": int(rnd), "model": name,
                         "quali_weight": model.quali_weight(booster), **score(order, finish)})

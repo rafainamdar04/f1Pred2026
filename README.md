@@ -8,7 +8,15 @@ Live: https://frontend-pearl-chi-56.vercel.app/ · Unofficial fan project, not a
 
 Can a learned ranking model predict race results better than the starting grid?
 
-On held-out 2025 onwards races, **not yet**: see [docs/backtest.md](docs/backtest.md). After qualifying the model is close to the grid on top-3 overlap and mean position error, and clearly worse at picking the winner.
+On held-out races from 2025 onwards, **not overall**: see [docs/backtest.md](docs/backtest.md). After qualifying the model matches the grid on mean position error and is about level on top-3 overlap, but it is clearly worse at picking the winner. The qualifying model is level with a simple recent-form baseline.
+
+## The loop
+
+1. **Before qualifying:** predict the qualifying order from past results, then predict the race from that expected grid. Both are frozen when qualifying starts.
+2. **After qualifying:** compare predicted and actual qualifying, retrain with the real grid, the gap to pole and each driver's surprise, and predict the race again. Frozen when the race starts.
+3. **After the race:** add the result, retrain, update standings and the title forecast, and predict qualifying for the next race.
+
+The title forecast (`f1/title.py`) simulates the remaining races 20,000 times from current points and form.
 
 ## How it works
 
@@ -38,5 +46,6 @@ Add `data_ref/season_YYYY.json` (calendar in UTC and the driver line-up). The ne
 
 - Grid penalties are not known before the race, so qualifying position stands in for the grid.
 - If the data source publishes qualifying late, there may be no post-qualifying prediction for that race.
+- The title forecast assumes the listed calendar and line-up. It was tuned on three seasons, so its percentages are rough.
 - No weather, tyre, practice or reliability features.
 - Model settings were compared on 2022–2024; there are few races, so differences of a few percent are noise.

@@ -151,7 +151,7 @@ function RationaleRow({ rationale }) {
 }
 
 /* ── Prediction column ── */
-function PredCol({ title, rows, updatedAt = null, showDelta = false, preRanks = {} }) {
+function PredCol({ title, rows, updatedAt, subtitle = null, showDelta = false, preRanks = {} }) {
   const [hoveredId, setHoveredId] = useState(null);
 
   const formatRelative = (value) => {
@@ -186,7 +186,7 @@ function PredCol({ title, rows, updatedAt = null, showDelta = false, preRanks = 
     <div style={{ background: '#101010', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px', overflow: 'hidden' }}>
       <div style={{ padding: '12px 18px', borderBottom: '1px solid rgba(255,255,255,.055)' }}>
         <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#888' }}>{title}</div>
-        <div style={{ fontSize: '9px', color: '#444', marginTop: '4px' }}>{formatRelative(updatedAt)}</div>
+        <div style={{ fontSize: '9px', color: '#444', marginTop: '4px' }}>{subtitle ?? formatRelative(updatedAt)}</div>
       </div>
       {rows.map((row, idx) => {
         const pos = row.finish_position ?? (idx + 1);
@@ -238,7 +238,7 @@ function PredCol({ title, rows, updatedAt = null, showDelta = false, preRanks = 
               {imgSrc ? (
                 <img src={imgSrc} alt={row.driver_id}
                   style={{ width: '110%', height: '140%', objectFit: 'cover', objectPosition: 'top center', marginLeft: '-5%', marginTop: '-8%' }}
-                  onError={e => { e.currentTarget.parentElement.style.display = 'none'; }}
+                  onError={e => { e.currentTarget.style.display = 'none'; }}
                 />
               ) : null}
             </div>
@@ -364,6 +364,19 @@ function SessionSchedule({ race }) {
   );
 }
 
+/* ── Stage label ── */
+function StageHeader({ label, note }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '16px', marginBottom: '12px' }}>
+      <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#888', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <span style={{ width: '14px', height: '1px', background: '#E10600', display: 'inline-block' }} />
+        {label}
+      </div>
+      <div style={{ fontSize: '10px', color: '#888' }}>{note}</div>
+    </div>
+  );
+}
+
 /* ── Main ── */
 export function RaceDetail() {
   const { round: roundParam } = useParams();
@@ -394,6 +407,7 @@ export function RaceDetail() {
 
   const { data: prequali } = useApi(selectedRound && prequaliReady ? `/api/predictions/${selectedRound}/prequali` : null);
   const { data: postquali } = useApi(selectedRound && postqualiReady ? `/api/predictions/${selectedRound}/postquali` : null);
+  const { data: qualifying } = useApi(selectedRound && prequaliReady && phase !== 'upcoming' ? `/api/predictions/${selectedRound}/qualifying` : null);
   const { data: accuracy } = useApi(selectedRound && resultsRounds.includes(selectedRound) ? `/api/predictions/${selectedRound}/accuracy` : null);
 
   const actualResult = results?.races?.find(r => r.round === selectedRound);
@@ -498,7 +512,7 @@ export function RaceDetail() {
                         <span style={{ fontSize: '9px', color: '#444', letterSpacing: '1px', textTransform: 'uppercase' }}>{label}:</span>
                         {ids.map((id, i) => (
                           <span key={id} style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '13px', color: i === 0 ? '#fff' : '#888' }}>
-                            {id.toUpperCase()}{i < ids.length - 1 ? '' : ''}
+                            {id.split('_').pop().toUpperCase()}
                           </span>
                         ))}
                       </div>
@@ -550,6 +564,28 @@ export function RaceDetail() {
               </div>
             )}
 
+            {/* Qualifying: predicted vs actual */}
+            {qualifying && (
+              <div style={{ marginBottom: '36px' }}>
+                <StageHeader label="Qualifying" note={qualifying.actual
+                  ? `${qualifying.actual.mae.toFixed(1)} places off on average · pole ${qualifying.actual.pole_correct ? 'correct' : 'missed'} · ${qualifying.actual.top3_hits}/3 of top 3`
+                  : 'Actual order appears here after qualifying'} />
+                <div style={{ display: 'grid', gridTemplateColumns: qualifying.actual ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
+                  <PredCol title="Predicted Qualifying" rows={qualifying.rows ?? []} updatedAt={qualifying.created_at ?? null} />
+                  {qualifying.actual && (
+                    <PredCol
+                      title="Actual Qualifying"
+                      subtitle="Arrow = places gained or lost against the prediction"
+                      rows={qualifying.actual.rows}
+                      showDelta
+                      preRanks={Object.fromEntries(qualifying.rows.map((row, idx) => [row.driver_id, idx + 1]))}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+            {qualifying && <StageHeader label="Race" note={postquali ? 'Predicted again using the real qualifying order' : 'Predicted from the expected qualifying order'} />}
+
             {/* Comparison grid — gated by race-week phase */}
             {(() => {
               const showActual = resultReady && actualRows.length > 0;
@@ -575,14 +611,14 @@ export function RaceDetail() {
                 <div style={{ display: 'grid', gridTemplateColumns: n === 3 ? 'repeat(3, 1fr)' : n === 2 ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
                   {prequali && (
                     <PredCol
-                      title="Pre-Qualifying"
+                      title="Race · Before Qualifying"
                       rows={prequali.rows ?? []}
                       updatedAt={prequali.created_at ?? null}
                     />
                   )}
                   {postquali && (
                     <PredCol
-                      title="Post-Qualifying"
+                      title="Race · After Qualifying"
                       rows={postquali.rows ?? []}
                       updatedAt={postquali.created_at ?? null}
                       showDelta
@@ -592,6 +628,7 @@ export function RaceDetail() {
                   {showActual && (
                     <PredCol
                       title="Actual Result"
+                      subtitle="Arrow = places gained or lost against the prediction"
                       rows={actualRows}
                       showDelta={Object.keys(postqualiRanks).length > 0}
                       preRanks={postqualiRanks}

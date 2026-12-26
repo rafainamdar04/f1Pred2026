@@ -258,6 +258,43 @@ function SectionHeader({ eyebrow, title, meta }) {
   );
 }
 
+/* ── Title forecast ── */
+function ForecastPanel({ title, rows, nameKey, idKey }) {
+  const top = rows[0]?.chance || 1;
+  return (
+    <div style={S.panel}>
+      <div style={S.panelHead}>
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '16px', color: '#fff' }}>{title}</div>
+        <span style={S.chip('muted')}>Chance of title</span>
+      </div>
+      {rows.map((r, i) => {
+        const tc = getTeamColor(r.constructor_name);
+        const pct = r.chance * 100;
+        return (
+          <div key={r[idKey]} style={{
+            display: 'grid', gridTemplateColumns: '34px 1fr 64px', gap: '10px', alignItems: 'center',
+            padding: '11px 18px 11px 14px', borderBottom: '1px solid rgba(255,255,255,.02)',
+          }}>
+            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '16px', color: i === 0 ? '#E10600' : i < 3 ? '#dedede' : '#444', textAlign: 'center' }}>{i + 1}</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px' }}>
+                <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#fff' }}>{r[nameKey]}</span>
+                <span style={{ fontSize: '10px', color: '#888', fontFamily: "'DM Mono', monospace", whiteSpace: 'nowrap' }}>{r.low}–{r.high} pts</span>
+              </div>
+              <div style={{ height: '2px', background: 'rgba(255,255,255,.055)', marginTop: '6px', overflow: 'hidden' }}>
+                <div style={{ height: '100%', background: tc, width: `${(r.chance / top) * 100}%`, transition: 'width 1.4s cubic-bezier(.16,1,.3,1)' }} />
+              </div>
+            </div>
+            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '18px', color: '#fff', textAlign: 'right' }}>
+              {r.chance === 0 ? '0%' : pct < 1 ? '<1%' : pct > 99 && pct < 100 ? '>99%' : `${pct.toFixed(0)}%`}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── Main ── */
 export function Home() {
   const navigate = useNavigate();
@@ -269,6 +306,7 @@ export function Home() {
   const { data: constructorStandings } = useApi('/api/standings/constructors', { pollInterval: 60000 });
   const { data: status } = useApi('/api/status', { pollInterval: 60000 });
   const { data: raceResults } = useApi('/api/race-results');
+  const { data: forecast } = useApi('/api/title-forecast');
 
   const predictions = nextPred || prePred;
   const round = predictions?.round;
@@ -455,6 +493,24 @@ export function Home() {
           )}
         </div>
       </div>
+
+      {/* ── Title forecast ── */}
+      {forecast && (
+        <>
+          <SectionHeader
+            eyebrow="If the season ran 20,000 times"
+            title="Title Forecast"
+            meta={`${forecast.races_remaining} races to go · form through ${forecast.form_through.replace('Grand Prix', 'GP')}`}
+          />
+          <div style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', alignItems: 'start', marginBottom: '14px' }}>
+            <ForecastPanel title="Drivers" rows={forecast.drivers.slice(0, 10)} nameKey="driver_name" idKey="driver_id" />
+            <ForecastPanel title="Constructors" rows={forecast.constructors.slice(0, 10)} nameKey="constructor_name" idKey="constructor_id" />
+          </div>
+          <div style={{ fontSize: '10px', color: '#888', marginBottom: '80px' }}>
+            Points shown are the range that covers 80% of simulated seasons. Updated after every race.
+          </div>
+        </>
+      )}
     </div>
   );
 }

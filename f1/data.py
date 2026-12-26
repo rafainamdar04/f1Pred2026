@@ -20,7 +20,7 @@ RESULTS = DATA / "results.csv"
 FIRST_SEASON = 2021
 API = "https://api.jolpi.ca/ergast/f1"
 COLUMNS = ["season", "round", "race_name", "circuit_id", "driver_id", "driver_name", "constructor_id",
-           "constructor_name", "grid", "finish", "points", "status", "session", "quali_gap"]
+           "constructor_name", "grid", "finish", "points", "status", "session", "quali_gap", "quali_pos"]
 CONSTRUCTOR_ALIASES = {"alphatauri": "rb", "alfa": "audi", "sauber": "audi"}
 
 
@@ -30,7 +30,7 @@ def load_season() -> dict:
 
 
 def load_results() -> pd.DataFrame:
-    return pd.read_csv(RESULTS)
+    return pd.read_csv(RESULTS).reindex(columns=COLUMNS)
 
 
 def _plain(name: str) -> str:
@@ -121,21 +121,22 @@ def results_table(races: list[dict], session: str) -> pd.DataFrame:
                 "constructor_id": item["Constructor"]["constructorId"],
                 "constructor_name": item["Constructor"]["name"], "grid": grid or None,
                 "finish": int(item["position"]), "points": float(item["points"]),
-                "status": item.get("status", ""), "session": session, "quali_gap": None,
+                "status": item.get("status", ""), "session": session, "quali_gap": None, "quali_pos": None,
             })
     return pd.DataFrame(rows, columns=COLUMNS)
 
 
 def merge(old: pd.DataFrame, new: pd.DataFrame, quali: pd.DataFrame) -> pd.DataFrame:
-    """Replace every season present in `new` (the download covers whole seasons), then attach qualifying gaps."""
+    """Replace every season present in `new` (the download covers whole seasons), then attach qualifying."""
     out = old
     if not new.empty:
         out = pd.concat([old[~old.season.isin(new.season.unique())], new], ignore_index=True)
     if not quali.empty:
-        gaps = quali.set_index(["season", "round", "driver_id"]).quali_gap
+        indexed = quali.set_index(["season", "round", "driver_id"])
         keys = pd.MultiIndex.from_frame(out[["season", "round", "driver_id"]])
-        found = gaps.reindex(keys).to_numpy()
-        out = out.assign(quali_gap=out.quali_gap.where(pd.isna(found) | (out.session != "R"), found))
+        for column, source in (("quali_gap", "quali_gap"), ("quali_pos", "position")):
+            found = indexed[source].reindex(keys).to_numpy()
+            out = out.assign(**{column: out[column].where(pd.isna(found) | (out.session != "R"), found)})
     return out[COLUMNS].sort_values(["season", "round", "session", "finish"]).reset_index(drop=True)
 
 

@@ -1,7 +1,7 @@
 """Write the static JSON the website reads (frontend/public/api).
 
 Predictions are stored once in data_ref/predictions/<season>/ and frozen:
-pre-qualifying files stop changing when qualifying starts, post-qualifying files
+qualifying and pre-qualifying files stop changing when qualifying starts, post-qualifying files
 when the race starts. Only those frozen files are ever scored.
 """
 from __future__ import annotations
@@ -14,10 +14,10 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from f1 import backtest, data, model
+from f1 import backtest, data, model, title
 
 OUT = data.ROOT / "frontend" / "public" / "api"
-MODES = {"prequali": model.PRE_FEATURES, "postquali": model.POST_FEATURES}
+MODES = ("prequali", "postquali")
 
 
 def _time(value: str) -> datetime:
@@ -66,7 +66,7 @@ class Site:
             rows = [{**d} for d in self.season["drivers"]]
         else:
             rows = [{"driver_id": q.driver_id, "constructor_id": q.constructor_id, "driver_name": q.driver_name,
-                     "grid": q.position, "quali_gap": q.quali_gap} for q in quali.itertuples()]
+                     "grid": q.position, "quali_pos": q.position, "quali_gap": q.quali_gap} for q in quali.itertuples()]
         return pd.DataFrame(rows).assign(season=self.year, round=race["round"], circuit_id=race["circuit_id"],
                                          race_name=race["name"], session="R")
 
@@ -77,37 +77,96 @@ class Site:
             return
         rnd = race["round"]
         quali = self.qualifying[self.qualifying["round"] == rnd]
-        allowed = {"prequali": self.now < _time(race["quali_start_utc"]),
-                   "postquali": not quali.empty and self.now < _time(race["race_start_utc"])}
+        before_quali = self.now < _time(race["quali_start_utc"])
+        before_race = self.now < _time(race["race_start_utc"])
         history = self.results[(self.results.season < self.year) | (self.results["round"] < rnd)]
-        for mode, features in MODES.items():
-            if not allowed[mode]:
-                continue
-            upcoming = self.entry_list(race, quali if mode == "postquali" else quali.iloc[0:0])
-            frame = model.build_features(history, upcoming)
+
+        def frame_for(entries: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
+            frame = model.add_expected_quali(model.build_features(history, entries))
             is_next = (frame.season == self.year) & (frame["round"] == rnd)
-            booster = model.train(frame[~is_next], features)
-            ranked = model.predict(booster, frame[is_next], features)
-            pre = self.stored(rnd, "prequali")
-            pre_rank = {r["driver_id"]: i for i, r in enumerate(pre["rows"])} if pre else {}
-            rows = []
-            for position, row in enumerate(ranked.itertuples()):
-                item = {"season": self.year, "round": rnd, "race_name": race["name"], "circuit_id": race["circuit_id"],
-                        "driver_id": row.driver_id, "constructor_id": row.constructor_id,
-                        "score_2026": _round(row.score), "score_hist": 0.0, "final_score": _round(row.score),
-                        "rationale": row.rationale}
-                if mode == "postquali":
-                    item["pace_vs_grid"] = pre_rank.get(row.driver_id, position) - position
-                rows.append(item)
-            alpha = model.quali_weight(booster) if mode == "postquali" else 0.0
-            payload = {"round": rnd, "race_name": race["name"], "mode": mode, "alpha": alpha,
-                       "created_at": self.now.isoformat(timespec="seconds"), "rows": rows}
-            old = self.stored(rnd, mode)
-            if old and [r["driver_id"] for r in old["rows"]] == [r["driver_id"] for r in rows]:
-                continue  # same forecast: keep the original timestamp
-            self.store.mkdir(parents=True, exist_ok=True)
-            (self.store / f"round_{rnd:02d}_{mode}.json").write_text(
-                json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")
+            return frame[~is_next], frame[is_next].copy()
+
+        if before_quali:
+            past, field = frame_for(self.entry_list(race, quali.iloc[0:0]))
+            booster = model.train(past, model.Q_FEATURES, target="quali_result")
+            self.save(race, "qualifying", model.predict(booster, field, model.Q_FEATURES), 0.0)
+            booster = model.train(past, model.PRE_FEATURES)
+            self.save(race, "prequali", model.predict(booster, field, model.PRE_FEATURES), 0.0)
+        elif before_race and not quali.empty:
+            past, field = frame_for(self.entry_list(race, quali))
+            frozen = self.stored(rnd, "qualifying")
+            if frozen:  # the surprise is measured against the forecast that was published
+                ranks = {r["driver_id"]: i for i, r in enumerate(frozen["rows"], 1)}
+                field["expected_quali"] = field.driver_id.map(ranks).astype(float)
+                field["quali_surprise"] = field.expected_quali - field.quali_result
+            booster = model.train(past, model.POST_FEATURES)
+            self.save(race, "postquali", model.predict(booster, field, model.POST_FEATURES), model.quali_weight(booster))
+
+    def save(self, race: dict, mode: str, ranked: pd.DataFrame, alpha: float) -> None:
+        rnd, rows = race["round"], []
+        pre = self.stored(rnd, "prequali") if mode == "postquali" else None
+        pre_rank = {r["driver_id"]: i for i, r in enumerate(pre["rows"])} if pre else {}
+        for position, row in enumerate(ranked.itertuples()):
+            item = {"season": self.year, "round": rnd, "race_name": race["name"], "circuit_id": race["circuit_id"],
+                    "driver_id": row.driver_id, "constructor_id": row.constructor_id,
+                    "final_score": _round(row.score), "rationale": row.rationale}
+            if mode == "postquali":
+                item["pace_vs_grid"] = pre_rank.get(row.driver_id, position) - position
+            rows.append(item)
+        old = self.stored(rnd, mode)
+        if old and [r["driver_id"] for r in old["rows"]] == [r["driver_id"] for r in rows]:
+            return  # same forecast: keep the original timestamp
+        payload = {"round": rnd, "race_name": race["name"], "mode": mode, "alpha": alpha,
+                   "created_at": self.now.isoformat(timespec="seconds"), "rows": rows}
+        self.store.mkdir(parents=True, exist_ok=True)
+        (self.store / f"round_{rnd:02d}_{mode}.json").write_text(
+            json.dumps(payload, indent=1, ensure_ascii=False), encoding="utf-8")
+
+    def qualifying_check(self, rnd: int) -> dict | None:
+        """The frozen qualifying forecast, with the real positions once they exist."""
+        stored = self.stored(rnd, "qualifying")
+        if not stored:
+            return None
+        table = self.qualifying[self.qualifying["round"] == rnd]
+        actual = {d: int(p) for d, p in zip(table.driver_id, table.position)}
+        result = None
+        if actual:
+            order = [r["driver_id"] for r in stored["rows"]]
+            s = backtest.score(order, actual)
+            result = {"mae": round(s["mae"], 2), "pole_correct": bool(s["p1_hit"]), "top3_hits": round(s["top3_hit"] * 3),
+                      "rows": [{"driver_id": d, "constructor_id": c, "finish_position": p}
+                               for p, d, c in sorted(zip(table.position.astype(int), table.driver_id, table.constructor_id))]}
+        return {**stored, "actual": result}
+
+    # ── championship ────────────────────────────────────────────────────────
+    def title_forecast(self, drivers: list[dict], constructors: list[dict]) -> dict:
+        remaining = [r for r in self.season["races"] if r["round"] not in self.done]
+        entries = pd.DataFrame(drivers)
+        race = {"round": remaining[0]["round"] if remaining else 99, "circuit_id": ""}
+        field = entries.assign(season=self.year, round=race["round"], circuit_id="", session="R", grid=np.nan,
+                               finish=np.nan, points=np.nan, quali_gap=np.nan, quali_pos=np.nan)
+        history = self.results[(self.results.season < self.year) | (self.results["round"] < race["round"])]
+        frame = model.build_features(history, field)
+        upcoming = (frame.season == self.year) & (frame["round"] == race["round"])
+        scores = title.driver_scores(frame[~upcoming], frame[upcoming])
+        out = title.simulate(entries.points.to_numpy(), title.strengths(entries.driver_id.map(scores).to_numpy()),
+                             entries.constructor_id.to_numpy(), [r["is_sprint"] for r in remaining],
+                             team_points={c["constructor_id"]: c["points"] for c in constructors})
+
+        def board(items, ids, part, keys):
+            rows = [{**{k: x[k] for k in keys}, "points": x["points"],
+                     "chance": round(float(part["chance"][i]), 4), "expected_points": round(float(part["expected"][i])),
+                     "low": round(float(part["low"][i])), "high": round(float(part["high"][i]))}
+                    for i, x in ((ids.index(x[keys[0]]), x) for x in items)]
+            return sorted(rows, key=lambda r: (-r["chance"], -r["expected_points"]))
+        last = self.results[self.results.session == "R"].iloc[-1]
+        return {"season": self.year, "rounds_completed": len(self.done), "races_remaining": len(remaining),
+                "simulations": title.SIMULATIONS, "form_through": f"{last.race_name} {last.season}",
+                "created_at": self.now.isoformat(timespec="seconds"),
+                "drivers": board(drivers, list(entries.driver_id), out["drivers"],
+                                 ["driver_id", "driver_name", "constructor_id", "constructor_name"]),
+                "constructors": board(constructors, list(out["team_names"]), out["teams"],
+                                      ["constructor_id", "constructor_name"])}
 
     # ── calendar ────────────────────────────────────────────────────────────
     def calendar(self) -> list[dict]:
@@ -265,6 +324,7 @@ class Site:
         shutil.rmtree(self.out, ignore_errors=True)
         calendar, results = self.calendar(), self.race_results()
         drivers, constructors = self.standings()
+        forecast = self.title_forecast(drivers, constructors)
         sprint_drivers, sprint_teams = self.standings(("S",))
         stamp = self.now.isoformat(timespec="seconds")
         meta = {"season": self.year, "last_updated": stamp}
@@ -273,6 +333,7 @@ class Site:
         self.write("calendar/sprints", {"season": self.year, "sprint_races": sprints, "total_sprints": len(sprints)})
         self.write("standings/drivers", {"drivers": drivers, **meta})
         self.write("standings/constructors", {"constructors": constructors, **meta})
+        self.write("title-forecast", forecast)
         self.write("standings/drivers/sprints", {"drivers": sprint_drivers, **meta})
         self.write("standings/constructors/sprints", {"constructors": sprint_teams, **meta})
         self.write("race-results", {"races": results, **meta})
@@ -282,6 +343,9 @@ class Site:
         history = []
         for race in self.season["races"]:
             rnd = race["round"]
+            check = self.qualifying_check(rnd)
+            if check:
+                self.write(f"predictions/{rnd}/qualifying", check)
             stored = {mode: self.stored(rnd, mode) for mode in MODES}
             for mode, payload in stored.items():
                 if payload:

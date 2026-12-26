@@ -2,6 +2,9 @@
 
 Every feature for race (season, round) is computed only from races that happened
 before it, across season boundaries, so round 1 of a new season can be predicted.
+
+The chain: predict qualifying -> predict the race from the expected grid -> once
+qualifying has happened, measure the surprise and predict the race again.
 """
 from __future__ import annotations
 
@@ -11,16 +14,22 @@ import numpy as np
 import pandas as pd
 import xgboost as xgb
 
-PRE_FEATURES = ["driver_form", "driver_points_form", "team_form", "team_points_form",
-                "circuit_affinity", "quali_form", "experience"]
+BASE_FEATURES = ["driver_form", "driver_points_form", "team_form", "team_points_form",
+                 "circuit_affinity", "quali_form", "experience"]
 QUALI_FEATURES = ["grid", "quali_gap"]
-POST_FEATURES = PRE_FEATURES + QUALI_FEATURES
+# stage 1: predicts the qualifying order
+Q_FEATURES = ["driver_quali_form", "team_quali_form", "circuit_quali_affinity", "quali_form",
+              "driver_points_form", "team_points_form", "experience"]
+# stage 2: race order from the predicted grid; stage 3: race order from the real one
+PRE_FEATURES = BASE_FEATURES + ["expected_quali"]
+POST_FEATURES = PRE_FEATURES + QUALI_FEATURES + ["quali_surprise"]
 PARAMS = {"max_depth": 3, "eta": 0.05, "subsample": 0.9, "lambda": 2.0, "min_child_weight": 3,
           "seed": 7, "nthread": 2}
 ROUNDS = 150
 OBJECTIVE = "rank:ndcg"
 HALFLIFE = 5  # races
 WINDOW = 20
+WARMUP = 10  # races of history before the first qualifying prediction
 
 
 def _ewm(values: list[float], halflife: float = HALFLIFE) -> float:
@@ -31,6 +40,10 @@ def _ewm(values: list[float], halflife: float = HALFLIFE) -> float:
     return float(np.dot(weights, values) / weights.sum())
 
 
+def _first_number(*values) -> float:
+    return next((float(v) for v in values if v is not None and pd.notna(v)), np.nan)
+
+
 def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) -> pd.DataFrame:
     """Feature rows for every race entry, plus rows for an `upcoming` race.
 
@@ -38,15 +51,19 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
     carry grid and quali_gap (after qualifying). It must be later than all results.
     """
     races = results[results.session == "R"]
+    if "quali_pos" not in races:
+        races = races.assign(quali_pos=np.nan)
     if upcoming is not None:
         races = pd.concat([races, upcoming], ignore_index=True)
-    drivers = defaultdict(lambda: {"finish": [], "points": [], "gap": [], "circuit": defaultdict(list)})
-    teams = defaultdict(lambda: {"finish": [], "points": []})
+    drivers = defaultdict(lambda: {"finish": [], "points": [], "gap": [], "quali": [], "circuit": defaultdict(list),
+                                   "circuit_quali": defaultdict(list)})
+    teams = defaultdict(lambda: {"finish": [], "points": [], "quali": []})
     rows = []
     for _, race in races.groupby(["season", "round"], sort=True):
         for entry in race.to_dict("records"):
             d, t = drivers[entry["driver_id"]], teams[entry["constructor_id"]]
             seen = d["circuit"][entry["circuit_id"]]
+            seen_quali = d["circuit_quali"][entry["circuit_id"]]
             rows.append({
                 **entry,
                 "driver_form": _ewm(d["finish"]),
@@ -56,12 +73,19 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
                 "circuit_affinity": float(np.mean(seen)) if seen else np.nan,
                 "quali_form": _ewm(d["gap"]),
                 "experience": min(len(d["finish"]), 100),
+                "driver_quali_form": _ewm(d["quali"]),
+                "team_quali_form": _ewm(t["quali"]),
+                "circuit_quali_affinity": float(np.mean(seen_quali)) if seen_quali else np.nan,
+                # official qualifying position when known, otherwise the starting grid
+                "quali_result": _first_number(entry.get("quali_pos"), entry.get("grid")),
             })
         # history is updated only after the whole race has been featurised
         for team_id, group in race.groupby("constructor_id"):
             if group.finish.notna().any():
                 teams[team_id]["finish"].append(float(group.finish.mean()))
                 teams[team_id]["points"].append(float(group.points.mean()))
+                positions = [_first_number(q, g) for q, g in zip(group.quali_pos, group.grid)]
+                teams[team_id]["quali"].append(float(np.nanmean(positions)) if not np.all(np.isnan(positions)) else np.nan)
         for entry in race.to_dict("records"):
             if pd.isna(entry.get("finish")):
                 continue
@@ -69,6 +93,10 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
             usual = _ewm(d["finish"])
             if not np.isnan(usual):  # positive = better than this driver's usual at this track
                 d["circuit"][entry["circuit_id"]].append(usual - entry["finish"])
+            position, usual_quali = _first_number(entry.get("quali_pos"), entry.get("grid")), _ewm(d["quali"])
+            if not np.isnan(usual_quali) and not np.isnan(position):
+                d["circuit_quali"][entry["circuit_id"]].append(usual_quali - position)
+            d["quali"].append(position)
             d["finish"].append(float(entry["finish"]))
             d["points"].append(float(entry["points"]))
             gap = entry.get("quali_gap")
@@ -79,10 +107,34 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
     return frame
 
 
-def train(frame: pd.DataFrame, features: list[str], objective: str = OBJECTIVE) -> xgb.Booster:
-    frame = frame.dropna(subset=["finish"]).sort_values(["season", "round"])
+def before(frame: pd.DataFrame, season: int, rnd: int) -> pd.DataFrame:
+    return frame[(frame.season < season) | ((frame.season == season) & (frame["round"] < rnd))]
+
+
+def add_expected_quali(frame: pd.DataFrame) -> pd.DataFrame:
+    """Stage 1 for every race: the qualifying order predicted from earlier races only.
+
+    `quali_surprise` = predicted minus actual position (positive = qualified better
+    than expected). Because each prediction is out of sample, stage 2 can train on it.
+    """
+    frame = frame.copy()
+    frame["expected_quali"] = np.nan
+    for i, ((season, rnd), race) in enumerate(frame.groupby(["season", "round"], sort=True)):
+        if i < WARMUP:
+            continue
+        booster = train(before(frame, season, rnd), Q_FEATURES, target="quali_result")
+        order = predict(booster, race, Q_FEATURES).driver_id
+        ranks = {driver: position for position, driver in enumerate(order, 1)}
+        frame.loc[race.index, "expected_quali"] = race.driver_id.map(ranks).astype(float)
+    frame["quali_surprise"] = frame.expected_quali - frame.quali_result
+    return frame
+
+
+def train(frame: pd.DataFrame, features: list[str], objective: str = OBJECTIVE,
+          target: str = "finish") -> xgb.Booster:
+    frame = frame.dropna(subset=[target]).sort_values(["season", "round"])
     groups = frame.groupby(["season", "round"], sort=True).size().to_numpy()
-    relevance = frame.groupby(["season", "round"]).finish.transform("max") - frame.finish
+    relevance = frame.groupby(["season", "round"])[target].transform("max") - frame[target]
     matrix = xgb.DMatrix(frame[features], label=relevance.astype(int))
     matrix.set_group(groups)
     # newer seasons count for more; one weight per race
@@ -113,4 +165,4 @@ def quali_weight(booster: xgb.Booster) -> float:
     """Share of the model's total split gain that comes from qualifying features."""
     gain = booster.get_score(importance_type="total_gain")
     total = sum(gain.values())
-    return round(sum(gain.get(f, 0.0) for f in QUALI_FEATURES) / total, 3) if total else 0.0
+    return round(sum(gain.get(f, 0.0) for f in QUALI_FEATURES + ["quali_surprise"]) / total, 3) if total else 0.0

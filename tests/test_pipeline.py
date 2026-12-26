@@ -2,10 +2,11 @@ import json
 import shutil
 from datetime import datetime, timedelta, timezone
 
+import numpy as np
 import pandas as pd
 import pytest
 
-from f1 import backtest, data, model, publish
+from f1 import backtest, data, model, publish, title
 
 PRESEASON = datetime(2026, 12, 26, tzinfo=timezone.utc)
 
@@ -34,9 +35,10 @@ def read(folder, name):
 
 
 def features_for(results, season, rnd):
-    frame = model.build_features(results)
+    results = results[results.season >= season - 1]
+    frame = model.add_expected_quali(model.build_features(results))
     rows = frame[(frame.season == season) & (frame["round"] == rnd)]
-    return rows.set_index("driver_id")[model.PRE_FEATURES].sort_index()
+    return rows.set_index("driver_id")[sorted({*model.PRE_FEATURES, *model.Q_FEATURES})].sort_index()
 
 
 def test_a_race_never_sees_its_own_or_later_results():
@@ -47,6 +49,8 @@ def test_a_race_never_sees_its_own_or_later_results():
     changed.loc[later, "finish"] = 1
     changed.loc[later, "points"] = 99
     changed.loc[later, "quali_gap"] = 9.0
+    changed.loc[later, "grid"] = 1
+    changed.loc[later, "quali_pos"] = 1
     pd.testing.assert_frame_equal(before, features_for(changed, 2024, 10))
 
 
@@ -63,12 +67,19 @@ def test_preseason_site(sandbox, tmp_path, scores):
     assert len(drivers) == 22 and all(d["points"] == 0 for d in drivers)
     assert read(out, "status")["rounds_completed"] == 0
     assert read(out, "metrics")["source"] == "backtest"
+    qualifying = read(out, "predictions/1/qualifying")
+    assert len(qualifying["rows"]) == 22 and qualifying["actual"] is None
+    forecast = read(out, "title-forecast")
+    assert forecast["races_remaining"] == 24
+    for board in ("drivers", "constructors"):
+        assert sum(r["chance"] for r in forecast[board]) == pytest.approx(1, abs=0.01)
 
 
 def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
     out, store = tmp_path / "api", tmp_path / "pred"
     publish.Site(PRESEASON, out, store).build(scores)
     first = read(out, "predictions/next/prequali")
+    first_quali = read(out, "predictions/1/qualifying")
     season = data.load_season()
     race = season["races"][0]
     quali = datetime.fromisoformat(race["quali_start_utc"])
@@ -79,6 +90,9 @@ def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
     publish.Site(quali + timedelta(hours=2), out, store).build(scores)
     assert read(out, "predictions/next/prequali") == first  # frozen once qualifying started
     assert read(out, "predictions/next/postquali")["alpha"] > 0
+    checked = read(out, "predictions/1/qualifying")
+    assert checked["rows"] == first_quali["rows"]
+    assert len(checked["actual"]["rows"]) == 22 and checked["actual"]["mae"] >= 0
 
     rows = pd.DataFrame([{"season": 2027, "round": 1, "race_name": race["name"], "circuit_id": race["circuit_id"],
                           "driver_id": d["driver_id"], "driver_name": d["driver_name"],
@@ -92,6 +106,8 @@ def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
     assert read(out, "predictions/1/accuracy")["has_prediction"]
     assert read(out, "predictions/next")["round"] == 2
     assert read(out, "standings/drivers")["drivers"][0]["points"] == 25
+    assert read(out, "predictions/2/qualifying")["round"] == 2  # the loop restarts for the next race
+    assert read(out, "title-forecast")["races_remaining"] == 23
 
 
 def test_no_prediction_is_created_after_the_fact(sandbox, tmp_path, scores):
@@ -143,3 +159,14 @@ def test_first_download_replaces_history_and_copes_with_an_empty_season(sandbox,
     assert len(table) == 12 and (table[table.session == "R"].quali_gap == 0).all()
     assert (sandbox / ".backfilled").exists()
     assert data.load_qualifying(2027).empty
+
+
+def test_title_simulation_respects_points_already_won():
+    decided = title.simulate(np.array([100.0, 0, 0, 0]), np.zeros(4), np.array(["a", "a", "b", "b"]), [True], n=500)
+    assert decided["drivers"]["chance"].tolist() == [1, 0, 0, 0]
+    open_race = title.simulate(np.zeros(4), np.array([1.5, 0, 0, -1.5]), np.array(["a", "b", "b", "a"]), [False] * 5, n=4000)
+    chance = open_race["drivers"]["chance"]
+    assert chance[0] > chance[1] > chance[3]
+    # one Grand Prix plus one sprint hands out a fixed number of points
+    total = title.simulate(np.zeros(12), np.zeros(12), np.array(["a", "b"] * 6), [True], n=50)
+    assert total["drivers"]["expected"].sum() == pytest.approx(101 + 36)
