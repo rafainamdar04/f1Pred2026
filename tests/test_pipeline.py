@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from f1 import backtest, data, model, publish, title
+from f1 import backtest, checks, data, due, model, publish, schedule, title
 
 PRESEASON = datetime(2026, 12, 26, tzinfo=timezone.utc)
 
@@ -145,25 +145,177 @@ def test_ingest_follows_pages_and_maps_new_drivers():
     assert table.driver_id.tolist() == ["bearman", "camara"]
 
 
-def test_first_download_replaces_history_and_copes_with_an_empty_season(sandbox, monkeypatch):
-    def fake(season, kind):
-        if season == 2027:
-            return []
-        base = {"season": str(season), "round": "1", "raceName": "Bahrain Grand Prix",
-                "Circuit": {"circuitId": "bahrain"}}
-        driver = {"Driver": {"driverId": "russell", "givenName": "George", "familyName": "Russell"},
-                  "Constructor": {"constructorId": "mercedes", "name": "Mercedes"}}
-        result = {**driver, "position": "1", "grid": "1", "points": "25", "status": "Finished"}
-        key, item = {"results": ("Results", result), "sprint": ("SprintResults", result),
-                     "qualifying": ("QualifyingResults", {**driver, "position": "1", "Q1": "1:30.000"})}[kind]
-        return [{**base, key: [item]}]
+def _fake_season(season, kind, get=None):
+    if season == 2027:
+        return []
+    base = {"season": str(season), "round": "1", "raceName": "Bahrain Grand Prix", "date": f"{season}-03-10",
+            "Circuit": {"circuitId": "bahrain"}}
+    driver = {"Driver": {"driverId": "russell", "givenName": "George", "familyName": "Russell"},
+              "Constructor": {"constructorId": "mercedes", "name": "Mercedes"}}
+    result = {**driver, "position": "1", "grid": "1", "points": "25", "status": "Finished"}
+    key, item = {"results": ("Results", result), "sprint": ("SprintResults", {**result, "points": "8"}),
+                 "qualifying": ("QualifyingResults", {**driver, "position": "1", "Q1": "1:30.000"})}[kind]
+    return [{**base, key: [item]}]
 
-    monkeypatch.setattr(data, "fetch_races", fake)
+
+def test_download_verifies_each_past_season_once(sandbox, monkeypatch):
+    (sandbox / "results.csv").unlink()  # first download, nothing stored yet
+    calls = []
+    monkeypatch.setattr(data, "fetch_races", lambda s, k, get=None: calls.append(s) or _fake_season(s, k))
+    monkeypatch.setattr(data, "fetch_standings", lambda s, get=None: (1, {"russell": 33.0}, {"mercedes": 33.0}))
     table = data.ingest()
     assert sorted(table.season.unique()) == [2021, 2022, 2023, 2024, 2025, 2026]
     assert len(table) == 12 and (table[table.session == "R"].quali_gap == 0).all()
-    assert (sandbox / ".backfilled").exists()
+    manifest = data.load_manifest()
+    assert all(manifest["seasons"][str(y)]["status"] == "verified" for y in range(2021, 2027))
     assert data.load_qualifying(2027).empty
+    calls.clear()
+    data.ingest()  # verified seasons are not downloaded again
+    assert set(calls) == {2027}
+
+
+def test_a_season_that_disagrees_with_the_official_standings_is_not_verified(sandbox, monkeypatch):
+    (sandbox / "results.csv").unlink()
+    monkeypatch.setattr(data, "fetch_races", lambda s, k, get=None: _fake_season(s, k))
+    monkeypatch.setattr(data, "fetch_standings", lambda s, get=None: (1, {"russell": 25.0}, {"mercedes": 25.0}))
+    with pytest.raises(data.DataError, match="official standings"):
+        data.ingest()
+    assert "2021" not in data.load_manifest()["seasons"]
+
+
+def test_a_download_never_removes_stored_sessions():
+    row = {c: None for c in data.COLUMNS}
+    old = pd.DataFrame([{**row, "season": 2026, "round": r, "session": "R", "driver_id": "x", "finish": 1}
+                        for r in (1, 2)])
+    with pytest.raises(data.DataError, match="lacks sessions"):
+        data.merge(old, old[old["round"] == 1], pd.DataFrame())
+    corrected = old.assign(finish=1, points=10.0)  # corrections to existing sessions are fine
+    assert data.merge(old, corrected, pd.DataFrame()).points.tolist() == [10.0, 10.0]
+
+
+def test_results_are_matched_to_races_by_circuit_not_round_number():
+    season = data.load_season()
+    shifted = {"season": "2027", "round": "9", "raceName": "Japanese Grand Prix", "date": "2027-04-11",
+               "Circuit": {"circuitId": "suzuka"}}
+    assert data.calendar_rounds([shifted], season) == {9: 4}
+    unknown = {**shifted, "Circuit": {"circuitId": "sepang"}}
+    with pytest.raises(data.DataError, match="calendar needs updating"):
+        data.calendar_rounds([unknown], season)
+
+
+def test_season_file_rules():
+    season = data.load_season()
+    assert checks.season_file(season) == []
+    broken = json.loads(json.dumps(season))
+    broken["drivers"][0]["constructor_id"] = broken["drivers"][2]["constructor_id"]
+    broken["races"][0]["sprint_quali_start_utc"] = None
+    errors = " ".join(checks.season_file(broken))
+    assert "3 drivers" in errors and "1 drivers" in errors and "missing session times" in errors
+
+
+def test_results_rules_accept_stand_ins_but_not_unknown_teams():
+    season = data.load_season()
+    row = {"season": 2027, "round": 1, "session": "R", "grid": 1, "quali_pos": 1}
+    table = pd.DataFrame([{**row, "driver_id": d["driver_id"], "constructor_id": d["constructor_id"], "finish": i}
+                          for i, d in enumerate(season["drivers"], 1)])
+    table.loc[0, "driver_id"] = "ocon"
+    now = datetime(2027, 3, 14, 18, tzinfo=timezone.utc)
+    errors, warnings = checks.results(table, season, pd.DataFrame(columns=["driver_id", "constructor_id"]), now)
+    assert warnings == [f"2027: ocon drove for {season['drivers'][0]['constructor_id']} as a stand-in"]
+    assert any("no sprint result" in e for e in errors)  # round 1 is a sprint weekend
+    table.loc[1, "constructor_id"] = "andretti"
+    errors, _ = checks.results(table, season, pd.DataFrame(columns=["driver_id", "constructor_id"]), now)
+    assert any("unknown team 'andretti'" in e for e in errors)
+
+
+def test_official_standings_may_lag_for_three_days():
+    season = data.load_season()
+    table = pd.DataFrame([{"season": 2027, "round": 1, "session": "R", "driver_id": "russell",
+                           "constructor_id": "mercedes", "points": 25.0}])
+    race = datetime.fromisoformat(season["races"][0]["race_start_utc"])
+    lagging = (0, {}, {})
+    assert checks.standings(table, season, lagging, race + timedelta(hours=5))[:2] == ([], [
+        "official standings are at round 0, our results at round 1; checking again next run"])
+    assert checks.standings(table, season, lagging, race + timedelta(days=4))[0]
+    errors, _, confirmed = checks.standings(table, season, (1, {"russell": 18.0}, {"mercedes": 25.0}), race)
+    assert confirmed == 1 and errors == ["2027 driver russell: official 18, ours 25"]
+
+
+def test_calendar_sync_renumbers_and_cancels(sandbox, tmp_path):
+    season = data.load_season()
+    store = tmp_path / "pred"
+    store.mkdir()
+    (store / "round_02_prequali.json").write_text(json.dumps({"round": 2, "rows": [{"round": 2}]}))
+    (store / "round_08_prequali.json").write_text(json.dumps({"round": 8, "rows": []}))
+    schedule_rows, n = [], 0
+    for race in season["races"]:
+        if race["circuit_id"] == "monaco":
+            continue  # cancelled
+        n += 1
+        if n == 2:  # a new race slots in as round 2
+            schedule_rows.append({"round": "2", "raceName": "Malaysian Grand Prix", "date": "2027-03-17",
+                                  "time": "08:00:00Z", "Circuit": {"circuitId": "sepang"},
+                                  "Qualifying": {"date": "2027-03-16", "time": "08:00:00Z"}})
+            n += 1
+        schedule_rows.append({"round": str(n), "raceName": race["name"], "date": race["race_start_utc"][:10],
+                              "time": race["race_start_utc"][11:19] + "Z", "Circuit": {"circuitId": race["circuit_id"]},
+                              **({"Sprint": {"date": race["sprint_start_utc"][:10], "time": race["sprint_start_utc"][11:19] + "Z"}}
+                                 if race["is_sprint"] else {})})
+    notes = schedule.sync(get=lambda url: {"RaceTable": {"Races": schedule_rows}}, store=store)
+    synced = data.load_season()
+    rounds = {r["circuit_id"]: r["round"] for r in data.active_races(synced)}
+    assert rounds["jeddah"] == 3 and rounds["sepang"] == 2 and "monaco" not in rounds
+    assert sorted(rounds.values()) == list(range(1, 25))
+    assert any(r.get("cancelled") and r["circuit_id"] == "monaco" for r in synced["races"])
+    moved = json.loads((store / "round_03_prequali.json").read_text())
+    assert moved["round"] == 3 and moved["rows"][0]["round"] == 3
+    assert not (store / "round_02_prequali.json").exists() and (store / "cancelled" / "round_08_prequali.json").exists()
+    assert any("cancelled: Monaco" in note for note in notes)
+    assert checks.season_file(synced) == []
+
+
+def test_hourly_check_knows_when_there_is_work():
+    season = data.load_season()
+    assert due.FIRST_SEASON == data.FIRST_SEASON and due.CALENDAR_EVERY == schedule.CHECK_EVERY
+    verified = {"seasons": {str(y): {"status": "verified"} for y in range(2021, 2027)},
+                "calendar_checked_at": "2026-12-26T00:00:00+00:00", "current": {"season": 2027, "rounds": {}}}
+    stored = {"round_01_prequali.json", "round_01_qualifying.json"}
+    assert due.reasons(PRESEASON, season, verified, stored) == []
+    assert due.reasons(PRESEASON, season, verified, set()) == ["round 1 pre-qualifying prediction to make"]
+    assert "2021 is not downloaded and verified yet" in due.reasons(PRESEASON, season, {}, stored)
+    race = datetime.fromisoformat(season["races"][0]["race_start_utc"])
+    late = due.reasons(race + timedelta(hours=3), season, verified, stored)
+    assert "round 1 race result not in yet" in late and "round 1 sprint result not in yet" in late
+
+
+def test_sprint_weekend_timeline(sandbox, tmp_path, scores):
+    """Bahrain is a sprint weekend: freeze at sprint qualifying, stay on the race until its result is in."""
+    out, store = tmp_path / "api", tmp_path / "pred"
+    season = data.load_season()
+    race = season["races"][0]
+    sprint_quali = datetime.fromisoformat(race["sprint_quali_start_utc"])
+    start = datetime.fromisoformat(race["race_start_utc"])
+    publish.Site(sprint_quali + timedelta(hours=1), out, store).build(scores)
+    assert not (store / "2027" / "round_01_prequali.json").exists()  # too late: sprint qualifying has begun
+
+    pd.DataFrame([{"season": 2027, "round": 1, "driver_id": d["driver_id"], "driver_name": d["driver_name"],
+                   "constructor_id": d["constructor_id"], "position": i, "quali_gap": i / 10}
+                  for i, d in enumerate(season["drivers"], 1)]).to_csv(sandbox / "qualifying.csv", index=False)
+    publish.Site(start + timedelta(minutes=30), out, store).build(scores)  # race running, no result yet
+    assert read(out, "status")["rounds_completed"] == 0
+    assert not list((store / "2027").glob("round_02_*"))  # no prediction for round 2 without round 1's result
+    assert read(out, "calendar")["races"][0]["phase"] != "completed"
+
+    rows = pd.DataFrame([{"season": 2027, "round": 1, "race_name": race["name"], "circuit_id": race["circuit_id"],
+                          "driver_id": d["driver_id"], "driver_name": d["driver_name"],
+                          "constructor_id": d["constructor_id"], "constructor_name": d["constructor_name"],
+                          "grid": i, "finish": i, "points": 25 if i == 1 else 0, "status": "Finished",
+                          "session": s, "quali_gap": None} for s in ("S", "R") for i, d in enumerate(season["drivers"], 1)])
+    pd.concat([data.load_results(), rows]).to_csv(sandbox / "results.csv", index=False)
+    publish.Site(start + timedelta(hours=3), out, store).build(scores)  # result in, same evening
+    assert read(out, "calendar")["races"][0]["phase"] == "completed"
+    assert read(out, "predictions/next/prequali")["round"] == 2
+    assert read(out, "standings/drivers")["drivers"][0]["points"] == 50  # race plus sprint
 
 
 def test_title_simulation_respects_points_already_won():

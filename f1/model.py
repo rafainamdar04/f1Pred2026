@@ -30,6 +30,17 @@ OBJECTIVE = "rank:ndcg"
 HALFLIFE = 5  # races
 WINDOW = 20
 WARMUP = 10  # races of history before the first qualifying prediction
+RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]   # today's tables, used for every season
+SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1]
+
+
+def form_points(finish) -> float:
+    """Points a finishing position earns under today's race table. Used for form, so the old
+    fastest-lap point and earlier scoring rules don't make seasons look different."""
+    if finish is None or pd.isna(finish):
+        return np.nan
+    position = int(finish)
+    return float(RACE_POINTS[position - 1]) if 1 <= position <= len(RACE_POINTS) else 0.0
 
 
 def _ewm(values: list[float], halflife: float = HALFLIFE) -> float:
@@ -83,7 +94,7 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
         for team_id, group in race.groupby("constructor_id"):
             if group.finish.notna().any():
                 teams[team_id]["finish"].append(float(group.finish.mean()))
-                teams[team_id]["points"].append(float(group.points.mean()))
+                teams[team_id]["points"].append(float(np.nanmean([form_points(f) for f in group.finish])))
                 positions = [_first_number(q, g) for q, g in zip(group.quali_pos, group.grid)]
                 teams[team_id]["quali"].append(float(np.nanmean(positions)) if not np.all(np.isnan(positions)) else np.nan)
         for entry in race.to_dict("records"):
@@ -98,7 +109,7 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
                 d["circuit_quali"][entry["circuit_id"]].append(usual_quali - position)
             d["quali"].append(position)
             d["finish"].append(float(entry["finish"]))
-            d["points"].append(float(entry["points"]))
+            d["points"].append(form_points(entry["finish"]))
             gap = entry.get("quali_gap")
             d["gap"].append(float(gap) if pd.notna(gap) else np.nan)
     frame = pd.DataFrame(rows)

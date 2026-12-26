@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 
 from f1 import backtest, data, model, title
+from f1.due import current_race, freeze_time
 
 OUT = data.ROOT / "frontend" / "public" / "api"
 MODES = ("prequali", "postquali")
@@ -43,6 +44,7 @@ class Site:
         self.store = Path(predictions or data.DATA / "predictions") / str(self.year)
         self.current = self.results[self.results.season == self.year]
         self.done = sorted(int(r) for r in self.current[self.current.session == "R"]["round"].unique())
+        self.races = data.active_races(self.season)
         self.drivers = {d["driver_id"]: d for d in self.season["drivers"]}
 
     def write(self, path: str, payload) -> None:
@@ -53,18 +55,16 @@ class Site:
                 for f in self.out.rglob("*.json")} if self.out.exists() else {}
 
     def next_session(self) -> str | None:
-        for race in self.season["races"]:
-            for key in ("quali_start_utc", "race_start_utc"):
-                if _time(race[key]) > self.now:
-                    return race[key]
+        for race in self.races:
+            for moment in (freeze_time(race), _time(race["race_start_utc"])):
+                if moment > self.now:
+                    return moment.isoformat()
         return None
 
     # ── predictions ─────────────────────────────────────────────────────────
     def next_race(self) -> dict | None:
-        for race in self.season["races"]:
-            if race["round"] not in self.done and _time(race["race_start_utc"]) > self.now:
-                return race
-        return None
+        """The race the site is about: the next one, or the one just run until its result is in."""
+        return current_race(self.races, set(self.done), self.now)
 
     def stored(self, rnd: int, mode: str) -> dict | None:
         file = self.store / f"round_{rnd:02d}_{mode}.json"
@@ -86,7 +86,7 @@ class Site:
             return
         rnd = race["round"]
         quali = self.qualifying[self.qualifying["round"] == rnd]
-        before_quali = self.now < _time(race["quali_start_utc"])
+        before_quali = self.now < freeze_time(race)  # sprint qualifying on sprint weekends
         before_race = self.now < _time(race["race_start_utc"])
         history = self.results[(self.results.season < self.year) | (self.results["round"] < rnd)]
 
@@ -125,7 +125,7 @@ class Site:
         old = self.stored(rnd, mode)
         if old and [r["driver_id"] for r in old["rows"]] == [r["driver_id"] for r in rows]:
             return  # same forecast: keep the original timestamp
-        payload = {"round": rnd, "race_name": race["name"], "mode": mode, "alpha": alpha,
+        payload = {"round": rnd, "race_name": race["name"], "circuit_id": race["circuit_id"], "mode": mode, "alpha": alpha,
                    "created_at": self.now.isoformat(timespec="seconds"), "rows": rows}
         self.store.mkdir(parents=True, exist_ok=True)
         (self.store / f"round_{rnd:02d}_{mode}.json").write_text(
@@ -149,7 +149,7 @@ class Site:
 
     # ── championship ────────────────────────────────────────────────────────
     def title_forecast(self, drivers: list[dict], constructors: list[dict]) -> dict:
-        remaining = [r for r in self.season["races"] if r["round"] not in self.done]
+        remaining = [r for r in self.races if r["round"] not in self.done]
         entries = pd.DataFrame(drivers)
         race = {"round": remaining[0]["round"] if remaining else 99, "circuit_id": ""}
         field = entries.assign(season=self.year, round=race["round"], circuit_id="", session="R", grid=np.nan,
@@ -179,12 +179,13 @@ class Site:
     # ── calendar ────────────────────────────────────────────────────────────
     def calendar(self) -> list[dict]:
         races = []
-        for race in self.season["races"]:
+        for race in self.races:
             rnd, start, quali = race["round"], _time(race["race_start_utc"]), _time(race["quali_start_utc"])
             pre, post = self.stored(rnd, "prequali"), self.stored(rnd, "postquali")
-            pre_at = pre["created_at"] if pre else (quali - timedelta(days=2)).isoformat()
+            pre_at = pre["created_at"] if pre else (freeze_time(race) - timedelta(days=2)).isoformat()
             post_at = post["created_at"] if post else (quali + timedelta(hours=3)).isoformat()
-            result_at = (start + timedelta(hours=14)).isoformat()
+            # completed as soon as the result is stored, not after a fixed delay
+            result_at = (start + timedelta(hours=2 if rnd in self.done else 14)).isoformat()
             available = {k: self.now >= _time(v) for k, v in
                          (("prequali", pre_at), ("postquali", post_at), ("result", result_at))}
             phase = ("completed" if available["result"] else "postquali" if available["postquali"]
@@ -192,7 +193,8 @@ class Site:
             sprint = race["sprint_start_utc"]
             races.append({
                 "round": rnd, "name": race["name"], "short": race["short"], "date": race["date"],
-                "is_sprint": race["is_sprint"], "sprint_start_utc": sprint,
+                "is_sprint": race["is_sprint"], "sprint_quali_start_utc": race.get("sprint_quali_start_utc"),
+                "sprint_start_utc": sprint,
                 "sprint_end_utc": (_time(sprint) + timedelta(hours=1)).isoformat() if sprint else None,
                 "quali_start_utc": race["quali_start_utc"], "quali_end_utc": (quali + timedelta(hours=1)).isoformat(),
                 "race_start_utc": race["race_start_utc"], "race_end_utc": (start + timedelta(hours=2)).isoformat(),
@@ -333,7 +335,9 @@ class Site:
         calendar, results = self.calendar(), self.race_results()
         drivers, constructors = self.standings()
         forecast = self.title_forecast(drivers, constructors)
-        self.write("calendar", {"season": self.year, "races": calendar})
+        cancelled = [{"name": r["name"], "short": r["short"], "date": r["date"]}
+                     for r in self.season["races"] if r.get("cancelled")]
+        self.write("calendar", {"season": self.year, "races": calendar, "cancelled": cancelled})
         self.write("standings/drivers", {"season": self.year, "drivers": drivers})
         self.write("standings/constructors", {"season": self.year, "constructors": constructors})
         self.write("title-forecast", forecast)
@@ -342,7 +346,7 @@ class Site:
             self.write(f"drivers/{standing['driver_id']}", self.profile(standing, results))
 
         history = []
-        for race in self.season["races"]:
+        for race in self.races:
             rnd = race["round"]
             check = self.qualifying_check(rnd)
             if check:
@@ -393,5 +397,5 @@ class Site:
 
     def stale_rounds(self) -> list[int]:
         """Races that finished more than three days ago but have no results."""
-        return [r["round"] for r in self.season["races"]
+        return [r["round"] for r in self.races
                 if r["round"] not in self.done and _time(r["race_start_utc"]) < self.now - timedelta(days=3)]

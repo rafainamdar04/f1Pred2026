@@ -290,6 +290,7 @@ function SessionSchedule({ race }) {
   };
 
   const sessions = [
+    race.is_sprint && race.sprint_quali_start_utc ? { label: 'Sprint Qualifying', utc: race.sprint_quali_start_utc, color: '#F59E0B' } : null,
     race.is_sprint && race.sprint_start_utc ? { label: 'Sprint Race', utc: race.sprint_start_utc, color: '#F59E0B' } : null,
     race.quali_start_utc ? { label: 'Qualifying', utc: race.quali_start_utc, color: '#dedede' } : null,
     race.race_start_utc  ? { label: 'Race',       utc: race.race_start_utc,  color: '#E10600'  } : null,
@@ -401,6 +402,11 @@ export function RaceDetail() {
   }, [roundParam, calendar, roundsComplete, statusReady]);
 
   const races = calendar?.races ?? [];
+  // cancelled races sit in the strip by date, greyed out and not clickable
+  const strip = [
+    ...races.map(race => ({ race, key: `r${race.round}` })),
+    ...(calendar?.cancelled ?? []).map(race => ({ race, key: `c${race.short}${race.date}`, cancelled: true })),
+  ].sort((a, b) => a.race.date.localeCompare(b.race.date));
   const selectedRace = races.find(r => r.round === selectedRound);
   const { phase, prequali_available: prequaliReady, postquali_available: postqualiReady, result_available: resultReady }
     = computeRacePhase(selectedRace);
@@ -450,11 +456,11 @@ export function RaceDetail() {
         {/* Circuit scroll */}
         <div style={{ marginBottom: '52px' }}>
           <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '2px', scrollbarWidth: 'none' }}>
-            {races.map(race => {
-              const status = getRaceStatus(race, resultsRounds, roundsComplete);
+            {strip.map(({ race, key, cancelled }) => {
+              const status = cancelled ? 'cancelled' : getRaceStatus(race, resultsRounds, roundsComplete);
               return (
                 <CircuitCard
-                  key={race.round}
+                  key={key}
                   race={race}
                   selected={race.round === selectedRound}
                   status={status}

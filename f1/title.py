@@ -11,8 +11,7 @@ import pandas as pd
 
 from f1 import model
 
-RACE_POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1]
-SPRINT_POINTS = [8, 7, 6, 5, 4, 3, 2, 1]
+RACE_POINTS, SPRINT_POINTS = model.RACE_POINTS, model.SPRINT_POINTS
 SHARPNESS = 0.6    # weight of model score against race-day noise, fitted on 2022-2024
 SEASON_SHOCK = 0.5  # size of the season-long shock, chosen on 2022-2024
 SIMULATIONS = 20000
@@ -82,12 +81,16 @@ def driver_scores(frame: pd.DataFrame, entries: pd.DataFrame) -> pd.Series:
 
 
 def backtest(frame: pd.DataFrame, shock: float, sharpness: float, seasons: list[int],
-             scores: dict | None = None) -> pd.DataFrame:
-    """Forecast past titles from several points in each season, on Grand Prix points only."""
+             scores: dict | None = None, results: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Forecast past titles from several points in each season, on official points (Grand Prix plus sprint)."""
     scores = {} if scores is None else scores
+    official = (results if results is not None else frame)
+    official = official[official.session.isin(["R", "S"])] if "session" in official else official
     rows = []
     for season in seasons:
         year = frame[frame.season == season]
+        points = official[official.season == season]
+        sprint_rounds = set(points[points.session == "S"]["round"]) if "session" in points else set()
         rounds = sorted(year["round"].unique())
         for share in (0.0, 0.25, 0.5, 0.75):
             done = rounds[:int(len(rounds) * share)]
@@ -96,16 +99,16 @@ def backtest(frame: pd.DataFrame, shock: float, sharpness: float, seasons: list[
             key = (season, upcoming)
             if key not in scores:
                 scores[key] = driver_scores(model.before(frame, season, upcoming), entries)
-            so_far = year[year["round"].isin(done)]
+            so_far = points[points["round"].isin(done)]
             now = so_far.groupby("driver_id").points.sum()
             result = simulate(entries.driver_id.map(now).fillna(0).to_numpy(),
                               strengths(entries.driver_id.map(scores[key]).to_numpy()),
-                              entries.constructor_id.to_numpy(), [False] * (len(rounds) - len(done)),
+                              entries.constructor_id.to_numpy(), [r in sprint_rounds for r in rounds[len(done):]],
                               shock, sharpness, n=5000,
                               team_points=so_far.groupby("constructor_id").points.sum().to_dict())
             for kind, ids, part in (("driver", entries.driver_id.to_numpy(), result["drivers"]),
                                     ("constructor", result["team_names"], result["teams"])):
-                champion = year.groupby(f"{kind}_id").points.sum().idxmax()
+                champion = points.groupby(f"{kind}_id").points.sum().idxmax()
                 chance = dict(zip(ids, part["chance"]))
                 current = so_far.groupby(f"{kind}_id").points.sum()
                 rows.append({"season": season, "after": len(done), "of": len(rounds), "title": kind,
