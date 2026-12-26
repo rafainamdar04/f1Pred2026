@@ -1,4 +1,4 @@
-import { BrowserRouter as Router, Routes, Route, Link, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 import { Home } from './pages/Home';
 import { RaceDetail } from './pages/RaceDetail';
 import { ModelReport } from './pages/ModelReport';
@@ -98,6 +98,7 @@ export default function App() {
           <Route path="/drivers/:driverId" element={<DriverProfile />} />
           <Route path="/model" element={<ModelReport />} />
           <Route path="/archive" element={<Archive />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
     </Router>

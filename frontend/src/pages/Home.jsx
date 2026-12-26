@@ -108,7 +108,7 @@ function PodiumStrip({ results }) {
   const p1 = lastRace.podium[0];
   const p2 = lastRace.podium[1];
   const p3 = lastRace.podium[2];
-  const gpShort = lastRace.race_name?.replace(' Grand Prix', ' GP') ?? 'Last Race';
+  const gpShort = lastRace.name?.replace(' Grand Prix', ' GP') ?? 'Last Race';
 
   const Cell = ({ driver, place, center }) => {
     if (!driver) return null;
@@ -283,8 +283,8 @@ export function Home() {
 
   const roundsComplete = status?.rounds_completed ?? 0;
   const hitRate = metrics?.overall?.prequali?.top3_hit ?? null;
-  const topDriver = driverStandings?.drivers?.[0];
-  const topTeam = constructorStandings?.constructors?.[0];
+  const topDriver = driverStandings?.drivers?.find(d => d.points > 0);
+  const topTeam = constructorStandings?.constructors?.find(t => t.points > 0);
   const drivers = driverStandings?.drivers || [];
   const constructors = constructorStandings?.constructors || [];
   const maxDrvPts = drivers[0]?.points || 1;
@@ -341,7 +341,7 @@ export function Home() {
 
           <div style={{ fontSize: '12px', color: '#888', marginBottom: '32px', display: 'flex', alignItems: 'center', gap: '10px' }}>
             <span style={{ color: '#444' }}>—</span>
-            {race?.name || '2026 Season'}
+            {race?.name || (calendar ? `${calendar.season} Season` : '')}
           </div>
 
           {/* Stat items */}
@@ -367,7 +367,7 @@ export function Home() {
                   </div>
                 )}
                 <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#27F4D2' }}>
-                  {modelPick ? modelPick.driver_id.toUpperCase() : '—'}
+                  {modelPick ? modelPick.driver_id.split('_').pop().toUpperCase() : '—'}
                 </div>
               </div>
               <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Model's pick · P1</div>
@@ -405,7 +405,7 @@ export function Home() {
           { val: animRounds, lbl: 'Races complete' },
           { val: topDriver ? `${animLeaderPts}` : '—', lbl: topDriver ? `${topDriver.driver_name || topDriver.driver_id} pts` : 'Championship leader', color: '#27F4D2' },
           { val: topTeam ? `${animTeamPts}` : '—', lbl: topTeam ? `${topTeam.constructor_name} WCC` : 'Constructors leader' },
-          { val: hitRate !== null ? `${animHitPct}%` : '—', lbl: 'Model hit rate', color: '#F59E0B' },
+          { val: hitRate !== null ? `${animHitPct}%` : '—', lbl: metrics?.source === 'backtest' ? 'Backtest top-3 rate' : 'Model top-3 rate', color: '#F59E0B' },
         ].map(s => (
           <div key={s.lbl} style={{ background: '#0c0c0c', padding: '22px 24px' }}>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: '36px', color: s.color || '#fff', lineHeight: 1, letterSpacing: '-1px', marginBottom: '6px' }}>{s.val}</div>
@@ -418,7 +418,7 @@ export function Home() {
       <SectionHeader
         eyebrow="FIA Formula One"
         title="Championship Standings"
-        meta={`After R${roundsComplete} · ${race?.short || '—'}`}
+        meta={roundsComplete ? `After R${roundsComplete}` : 'Pre-season'}
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', marginBottom: '80px' }}>

@@ -117,7 +117,7 @@ export function Drivers() {
         <div style={{ marginBottom: '28px' }}>
           <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ width: '14px', height: '1px', background: '#E10600', display: 'inline-block' }} />
-            2026 Season
+            {standings?.season} Season
           </div>
           <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 'clamp(24px, 2.5vw, 36px)', color: '#fff', letterSpacing: '-.5px', lineHeight: 1 }}>
             Driver Profiles

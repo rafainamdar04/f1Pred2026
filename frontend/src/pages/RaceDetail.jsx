@@ -245,9 +245,9 @@ function PredCol({ title, rows, updatedAt = null, showDelta = false, preRanks = 
 
             <div>
               <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '14px', color: isOut ? '#555' : '#fff' }}>
-                {(row.driver_id || row.driver_name || '').toUpperCase()}
+                {(row.driver_id || row.driver_name || '').split('_').pop().toUpperCase()}
               </div>
-              <div style={{ fontSize: '9px', color: '#333', marginTop: '1px' }}>{row.constructor_id || row.constructor_name || ''}</div>
+              <div style={{ fontSize: '9px', color: '#333', marginTop: '1px' }}>{(row.constructor_id || row.constructor_name || '').replace(/_/g, ' ')}</div>
               {/* Rationale on hover */}
               {isHovered && <RationaleRow rationale={row.rationale} />}
             </div>
@@ -373,17 +373,19 @@ export function RaceDetail() {
   const { data: results } = useApi('/api/race-results');
 
   const roundsComplete = status?.rounds_completed ?? 0;
+  const statusReady = status != null;
   const resultsRounds = results?.races?.map(r => r.round) ?? [];
 
   const [selectedRound, setSelectedRound] = useState(roundParam ? parseInt(roundParam, 10) : null);
 
   useEffect(() => {
+    if (!roundParam && !statusReady) return;
     if (!roundParam && calendar?.races?.length) {
       const nextRace = calendar.races.find(r => r.round > roundsComplete);
       if (nextRace) setSelectedRound(nextRace.round);
       else setSelectedRound(calendar.races[calendar.races.length - 1]?.round ?? null);
     }
-  }, [roundParam, calendar, roundsComplete]);
+  }, [roundParam, calendar, roundsComplete, statusReady]);
 
   const races = calendar?.races ?? [];
   const selectedRace = races.find(r => r.round === selectedRound);
@@ -424,7 +426,7 @@ export function RaceDetail() {
           <div>
             <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ width: '14px', height: '1px', background: '#E10600', display: 'inline-block' }} />
-              2026 Season
+              {calendar?.season} Season
             </div>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 'clamp(24px, 2.5vw, 36px)', color: '#fff', letterSpacing: '-.5px', lineHeight: 1 }}>Race Calendar</div>
           </div>

@@ -287,8 +287,8 @@ export function Archive() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <div style={{ width: '3px', height: '28px', borderRadius: '1px', background: tc, flexShrink: 0 }} />
                           <div>
-                            <div style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>{d.driver_id.toUpperCase()}</div>
-                            <div style={{ fontSize: '10px', color: '#444' }}>{d.constructor_id}</div>
+                            <div style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>{d.driver_id.split('_').pop().toUpperCase()}</div>
+                            <div style={{ fontSize: '10px', color: '#444' }}>{d.constructor_id.replace(/_/g, ' ')}</div>
                           </div>
                         </div>
                       </td>

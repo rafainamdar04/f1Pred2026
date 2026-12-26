@@ -26,11 +26,7 @@ function AlphaPanel({ alpha, rounds }) {
   const qualiPct = (alpha * 100).toFixed(0);
   const driversScored = rounds.length > 0 ? 22 : 0;
 
-  const verdict = alpha > 0.7
-    ? `After ${rounds.length} rounds the model has converged on a high-alpha setting. Qualifying pace has been the dominant predictor of race outcomes.`
-    : alpha > 0.5
-    ? `The model is using a balanced blend with a slight lean towards qualifying pace. This is consistent with circuits where grid position matters but is not the only factor.`
-    : `Historical data is dominating — qualifying may have been untypical or the circuits favour pure race pace over grid position.`;
+  const verdict = `The post-qualifying model gets ${qualiPct}% of its split gain from grid position and qualifying gap, and ${histPct}% from form, team and circuit history. Before qualifying it uses history only.`;
 
   return (
     <div style={{
@@ -39,7 +35,7 @@ function AlphaPanel({ alpha, rounds }) {
     }}>
       <div>
         <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '6px' }}>
-          Alpha Blend · How the model weighted its inputs
+          Feature Weight · What the post-qualifying model relies on
         </div>
         {/* Bar */}
         <div style={{ height: '8px', background: '#070707', borderRadius: '4px', overflow: 'hidden', display: 'flex', margin: '14px 0 10px' }}>
@@ -49,8 +45,8 @@ function AlphaPanel({ alpha, rounds }) {
         {/* Legend */}
         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
           {[
-            { color: '#3671C6', label: `Historical (${histPct}%)` },
-            { color: '#E10600', label: `Qualifying Pace (${qualiPct}%)` },
+            { color: '#3671C6', label: `Form & history (${histPct}%)` },
+            { color: '#E10600', label: `Qualifying (${qualiPct}%)` },
           ].map(item => (
             <div key={item.label} style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '10px', color: '#888' }}>
               <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: item.color }} />
@@ -63,9 +59,9 @@ function AlphaPanel({ alpha, rounds }) {
       {/* Num cards */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
         {[
-          { val: `${histPct}%`, lbl: 'Historical', color: '#3671C6' },
+          { val: `${histPct}%`, lbl: 'History', color: '#3671C6' },
           { val: `${qualiPct}%`, lbl: 'Qualifying', color: '#E10600' },
-          { val: rounds.length, lbl: 'Rounds trained' },
+          { val: rounds.length, lbl: 'Rounds scored' },
           { val: driversScored, lbl: 'Drivers scored' },
         ].map(c => (
           <div key={c.lbl} style={{ background: '#101010', border: '1px solid rgba(255,255,255,.055)', borderRadius: '2px', padding: '14px 16px' }}>
@@ -145,9 +141,9 @@ function PipelineGrid({ status }) {
   const isRunning = status?.status === 'running';
 
   const pipes = [
-    { title: 'Pre-Quali', schedule: 'Thu · 12:00 UTC', ok: !!lastRun, text: lastRun || 'Awaiting run', color: lastRun ? '#34d058' : '#F59E0B' },
-    { title: 'Post-Quali', schedule: 'Sat · 18:00 UTC', ok: false, text: 'Awaiting qualifying', color: '#F59E0B' },
-    { title: 'Retrain', schedule: 'Sun · 20:00 UTC', ok: !!lastRun, text: lastRun || 'Not yet run', color: lastRun ? '#34d058' : '#F59E0B' },
+    { title: 'Pre-Quali', schedule: 'Before qualifying', ok: !!lastRun, text: lastRun || 'Awaiting run', color: lastRun ? '#34d058' : '#F59E0B' },
+    { title: 'Post-Quali', schedule: 'After qualifying', ok: false, text: 'Awaiting qualifying', color: '#F59E0B' },
+    { title: 'Retrain', schedule: 'Every data update', ok: !!lastRun, text: lastRun || 'Not yet run', color: lastRun ? '#34d058' : '#F59E0B' },
     { title: 'Pipeline', schedule: status?.next_scheduled ? new Date(status.next_scheduled).toLocaleString() : 'Scheduled', ok: !isRunning, text: isRunning ? 'Running…' : (status?.status || 'Idle'), color: isRunning ? '#E10600' : '#34d058' },
   ];
 
@@ -187,13 +183,13 @@ export function ModelReport() {
   const prequali = overall.prequali ?? {};
   const postquali = overall.postquali ?? {};
   const rounds = metrics?.rounds ?? [];
-  const alpha = prequali.alpha ?? 0;
+  const alpha = postquali.alpha ?? 0;
 
   const metricCards = [
-    { val: `${((prequali.top3_hit ?? 0) * 100).toFixed(0)}%`, lbl: 'Top-3 Hit Rate', sub: `${rounds.length} rounds scored`, color: '#34d058' },
+    { val: `${((prequali.top3_hit ?? 0) * 100).toFixed(0)}%`, lbl: 'Top-3 Hit Rate', sub: `${rounds.length} rounds · before qualifying`, color: '#34d058' },
     { val: (prequali.ndcg ?? 0).toFixed(2), lbl: 'NDCG Score', sub: '1.0 = perfect ranking' },
     { val: (prequali.mae ?? 0).toFixed(1), lbl: 'MAE · Places', sub: 'Avg position error' },
-    { val: alpha.toFixed(2), lbl: 'Alpha (α)', sub: 'Qualifying weight', color: '#F59E0B' },
+    { val: `${(alpha * 100).toFixed(0)}%`, lbl: 'Qualifying Weight', sub: 'Post-quali model', color: '#F59E0B' },
   ];
 
   return (
@@ -202,7 +198,7 @@ export function ModelReport() {
         <SectionHeader
           eyebrow="ML System"
           title="Model Dashboard"
-          meta={`${rounds.length} rounds scored\nRetrained Sun 20:00 UTC`}
+          meta={`${metrics?.label ?? ''}\nUpdated daily · more often on race weekends`}
         />
 
         {/* 4 metric cards */}
