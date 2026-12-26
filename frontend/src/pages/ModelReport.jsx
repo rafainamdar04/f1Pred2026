@@ -29,7 +29,7 @@ function AlphaPanel({ alpha, rounds }) {
   const verdict = `The post-qualifying model gets ${qualiPct}% of its split gain from grid position and qualifying gap, and ${histPct}% from form, team and circuit history. Before qualifying it uses history only.`;
 
   return (
-    <div style={{
+    <div className="m-stack" style={{
       ...S.card, padding: '24px 28px', marginBottom: '20px',
       display: 'grid', gridTemplateColumns: '1fr 280px', gap: '32px', alignItems: 'center',
     }}>
@@ -148,7 +148,7 @@ function PipelineGrid({ status }) {
   ];
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+    <div className="m-two" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
       {pipes.map(p => (
         <div key={p.title} style={{ ...S.card, padding: '18px 20px' }}>
           <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#fff', marginBottom: '4px' }}>{p.title}</div>
@@ -202,7 +202,7 @@ export function ModelReport() {
         />
 
         {/* 4 metric cards */}
-        <div style={{
+        <div className="m-two" style={{
           display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)',
           gap: '1px', background: 'rgba(255,255,255,.055)',
           border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px',

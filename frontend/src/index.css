@@ -16,3 +16,11 @@ body {
 }
 ::-webkit-scrollbar { width: 3px; height: 3px; }
 ::-webkit-scrollbar-thumb { background: rgba(255,255,255,.10); border-radius: 2px; }
+
+@media (max-width: 720px) {
+  .m-stack { grid-template-columns: minmax(0, 1fr) !important; gap: 24px !important; }
+  .m-two { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .m-nav { padding: 0 12px !important; }
+  .m-nav a { padding-left: 7px !important; padding-right: 7px !important; }
+  .m-hide { display: none !important; }
+}

@@ -360,7 +360,7 @@ export function Home() {
   return (
     <div style={S.wrap}>
       {/* ── Hero ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '64px', padding: '72px 0 64px', alignItems: 'start' }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '64px', padding: '72px 0 64px', alignItems: 'start' }}>
         {/* Left */}
         <div>
           <div style={{ fontSize: '10px', fontWeight: 500, letterSpacing: '4px', color: '#444', textTransform: 'uppercase', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -433,7 +433,7 @@ export function Home() {
       <PodiumStrip results={raceResults} />
 
       {/* ── Stats row ── */}
-      <div style={{
+      <div className="m-two" style={{
         display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)',
         gap: '1px', background: 'rgba(255,255,255,.055)',
         border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px',
@@ -459,7 +459,7 @@ export function Home() {
         meta={roundsComplete ? `After R${roundsComplete}` : 'Pre-season'}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', marginBottom: '80px' }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', marginBottom: '80px' }}>
         {/* WDC */}
         <div style={S.panel}>
           <div style={S.panelHead}>
@@ -502,7 +502,7 @@ export function Home() {
             title="Title Forecast"
             meta={`${forecast.races_remaining} races to go · form through ${forecast.form_through.replace('Grand Prix', 'GP')}`}
           />
-          <div style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', alignItems: 'start', marginBottom: '14px' }}>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', alignItems: 'start', marginBottom: '14px' }}>
             <ForecastPanel title="Drivers" rows={forecast.drivers.slice(0, 10)} nameKey="driver_name" idKey="driver_id" />
             <ForecastPanel title="Constructors" rows={forecast.constructors.slice(0, 10)} nameKey="constructor_name" idKey="constructor_id" />
           </div>

@@ -27,7 +27,7 @@ function NavBar() {
   const statusText = isRunning ? 'Pipeline running' : 'Live';
 
   return (
-    <nav style={{
+    <nav className="m-nav" style={{
       position: 'fixed', top: 0, left: 0, right: 0, height: '52px', zIndex: 400,
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       padding: '0 48px',
@@ -44,7 +44,7 @@ function NavBar() {
           clipPath: 'polygon(0 0, 88% 0, 100% 50%, 88% 100%, 0 100%)',
           letterSpacing: '.5px', lineHeight: 1,
         }}>F1</div>
-        <span style={{
+        <span className="m-hide" style={{
           fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 600, fontSize: '13px',
           letterSpacing: '4px', color: '#444', textTransform: 'uppercase',
         }}>Predict</span>
@@ -72,7 +72,7 @@ function NavBar() {
       {/* Live dot */}
       <div style={{ display: 'flex', alignItems: 'center', gap: '7px', fontSize: '11px', color: '#444', fontFamily: "'DM Mono', monospace" }}>
         <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: dotColor, flexShrink: 0, animation: 'livepulse 2.2s ease-in-out infinite' }} />
-        <span>{statusText}</span>
+        <span className="m-hide">{statusText}</span>
       </div>
 
       <style>{`

@@ -570,7 +570,7 @@ export function RaceDetail() {
                 <StageHeader label="Qualifying" note={qualifying.actual
                   ? `${qualifying.actual.mae.toFixed(1)} places off on average · pole ${qualifying.actual.pole_correct ? 'correct' : 'missed'} · ${qualifying.actual.top3_hits}/3 of top 3`
                   : 'Actual order appears here after qualifying'} />
-                <div style={{ display: 'grid', gridTemplateColumns: qualifying.actual ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: qualifying.actual ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
                   <PredCol title="Predicted Qualifying" rows={qualifying.rows ?? []} updatedAt={qualifying.created_at ?? null} />
                   {qualifying.actual && (
                     <PredCol
@@ -608,7 +608,7 @@ export function RaceDetail() {
 
               const n = [prequali, postquali, showActual ? true : null].filter(Boolean).length;
               return (
-                <div style={{ display: 'grid', gridTemplateColumns: n === 3 ? 'repeat(3, 1fr)' : n === 2 ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: n === 3 ? 'repeat(3, 1fr)' : n === 2 ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
                   {prequali && (
                     <PredCol
                       title="Race · Before Qualifying"

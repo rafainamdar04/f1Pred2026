@@ -91,7 +91,7 @@ function AccuracyStrip({ accuracy, tc }) {
         fontSize: '9px', fontWeight: 600, letterSpacing: '2.5px',
         textTransform: 'uppercase', color: '#444', marginBottom: '16px',
       }}>Model accuracy for this driver</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
+      <div className="m-two" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
         {stats.map(s => (
           <div key={s.lbl}>
             <div style={{
@@ -230,7 +230,7 @@ export function DriverProfile() {
         </div>
 
         {/* Season stats — animated */}
-        <div style={{
+        <div className="m-two" style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(6, 1fr)',
           gap: '8px', marginBottom: '16px',
