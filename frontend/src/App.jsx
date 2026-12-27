@@ -5,6 +5,7 @@ import { ModelReport } from './pages/ModelReport';
 import { Drivers } from './pages/Drivers';
 import { DriverProfile } from './pages/DriverProfile';
 import { Archive } from './pages/Archive';
+import { Method } from './pages/Method';
 
 const NAV_LINKS = [
   { to: '/', label: 'Dashboard', exact: true },
@@ -12,6 +13,7 @@ const NAV_LINKS = [
   { to: '/drivers', label: 'Drivers', exact: false },
   { to: '/archive', label: 'Archive', exact: false },
   { to: '/model', label: 'Model', exact: false },
+  { to: '/method', label: 'Method', exact: false },
 ];
 
 function NavBar() {
@@ -79,6 +81,7 @@ export default function App() {
           <Route path="/drivers" element={<Drivers />} />
           <Route path="/drivers/:driverId" element={<DriverProfile />} />
           <Route path="/model" element={<ModelReport />} />
+          <Route path="/method" element={<Method />} />
           <Route path="/archive" element={<Archive />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
