@@ -4,7 +4,9 @@ Predicts the finishing order of every Formula 1 Grand Prix, before and after qua
 
 **Live site:** https://frontend-pearl-chi-56.vercel.app/ (unofficial fan project, not affiliated with Formula 1)
 
-**Question:** how much can a predictor improve on the starting grid when predicting an F1 race?
+**Main question:** can a model predict the F1 podium (1st, 2nd, 3rd) better than qualifying positions alone?
+
+**Second result:** each driver's and constructor's chance of winning the 2027 title.
 
 ```mermaid
 flowchart LR
@@ -36,7 +38,7 @@ Backtest on held-out seasons (2025, 2026, 47 races). These are past races replay
 |  | Recent qualifying | 53.9% | 19.1% | 0.909 | 2.99 |
 <!-- results:end -->
 
-After qualifying, the fair baseline is the qualifying order, because penalties are not known yet. It is hard to beat: the model is only slightly closer on average position and worse at naming the winner. Simple recent form is about as good as the qualifying model. The [full backtest](docs/backtest.md) also has the tuning seasons, where the model loses to recent points before qualifying. The [data exploration notebook](notebooks/eda.ipynb) shows where any gain over the qualifying order could come from.
+Top-3 overlap answers the main question: the share of the podium named correctly, in any order. After qualifying, the baseline is the qualifying order. The answer so far is "not clearly": the model names slightly more of the podium on the held-out seasons, but fewer on the tuning seasons, and it is worse at naming the winner. Simple recent form is about as good as the qualifying model. The [full backtest](docs/backtest.md) also has the tuning seasons, where the model loses to recent points before qualifying. The [data exploration notebook](notebooks/eda.ipynb) shows what goes with a podium besides qualifying, and how past championships were won.
 
 ## What was wrong in the first version
 
@@ -61,6 +63,7 @@ I rebuilt it as a walk-forward pipeline. Features are updated only after a race 
 pip install -r requirements-dev.txt
 python -m pytest             # includes the leakage test
 python -m f1 backtest        # rewrite docs/backtest.md and the table above
+python -m f1 eda             # chart data for the site and the notebook, 2021 to 2026
 python -m f1 update          # download, check, predict, rebuild the site data
 cd frontend && npm ci && npm run dev
 ```
