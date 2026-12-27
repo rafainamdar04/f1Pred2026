@@ -4,15 +4,24 @@ Regenerate with `python -m f1 backtest`.
 
 ## Podium model against qualifying position only
 
-115 races, 2022 to 2026. Each was predicted by a model fitted only on earlier races. These are not predictions published at the time. In brackets: 95% range from resampling races.
+115 races, 2022-2026. Each was predicted by a model fitted only on earlier races. These are not predictions published at the time. In brackets: 95% range from resampling races.
 
-| Per race | Podium drivers correct, of 3 | Exact positions correct, of 3 | Log loss (lower is better) |
-|---|---|---|---|
-| **Podium model** | 1.98 (1.85 to 2.11) | 1.07 (0.91 to 1.23) | 1.76 (1.67 to 1.86) |
-| Qualifying position only | 1.92 (1.80 to 2.04) | 0.97 (0.83 to 1.12) | 1.95 (1.86 to 2.04) |
-| Difference | +0.06 (-0.03 to +0.16) | +0.10 (-0.07 to +0.26) | -0.19 (-0.25 to -0.13) |
+| Races | Model | Podium drivers correct, of 3 | Exact positions correct, of 3 | Typical chance given to the real result | Log loss (lower is better) |
+|---|---|---|---|---|---|
+| All, 2022-2026 (115) | **Podium model** | 1.98 (1.85 to 2.11) | 1.07 (0.91 to 1.23) | 17% | 1.76 (1.67 to 1.86) |
+| All, 2022-2026 (115) | Only qualifying position and driver form | 1.99 (1.86 to 2.12) | 1.11 (0.95 to 1.28) | 17% | 1.75 (1.67 to 1.84) |
+| All, 2022-2026 (115) | Qualifying position only | 1.92 (1.80 to 2.04) | 0.97 (0.83 to 1.12) | 14% | 1.95 (1.86 to 2.04) |
+| All, 2022-2026 (115) | Podium model minus qualifying | +0.06 (-0.03 to +0.16) | +0.10 (-0.07 to +0.26) | | -0.19 (-0.25 to -0.13) |
+| 2022-2024 (68) | **Podium model** | 1.93 (1.76 to 2.10) | 1.13 (0.93 to 1.35) | 17% | 1.75 (1.62 to 1.89) |
+| 2022-2024 (68) | Only qualifying position and driver form | 1.90 (1.72 to 2.07) | 1.04 (0.84 to 1.25) | 17% | 1.75 (1.63 to 1.88) |
+| 2022-2024 (68) | Qualifying position only | 1.88 (1.74 to 2.04) | 0.85 (0.68 to 1.03) | 13% | 2.02 (1.90 to 2.13) |
+| 2022-2024 (68) | Podium model minus qualifying | +0.04 (-0.09 to +0.18) | +0.28 (+0.07 to +0.50) | | -0.26 (-0.35 to -0.17) |
+| 2025-2026 (47) | **Podium model** | 2.06 (1.87 to 2.26) | 0.98 (0.74 to 1.23) | 17% | 1.77 (1.65 to 1.90) |
+| 2025-2026 (47) | Only qualifying position and driver form | 2.13 (1.94 to 2.32) | 1.21 (0.91 to 1.49) | 17% | 1.75 (1.64 to 1.87) |
+| 2025-2026 (47) | Qualifying position only | 1.98 (1.79 to 2.19) | 1.15 (0.89 to 1.40) | 16% | 1.85 (1.71 to 1.99) |
+| 2025-2026 (47) | Podium model minus qualifying | +0.09 (-0.06 to +0.23) | -0.17 (-0.43 to +0.09) | | -0.08 (-0.15 to -0.01) |
 
-Log loss is the average of minus the logarithm of the chance given to the driver who finished 1st, 2nd and 3rd. The shape of the inputs and the penalty were compared on 2022 to 2024, so those seasons flatter both methods a little.
+The typical chance is what the model usually gave the driver who really finished 1st, 2nd or 3rd. Log loss is the same thing on another scale: the average of minus the logarithm of that chance, so lower is better. The shape of the inputs and the penalty were compared on 2022 to 2024, so those seasons flatter both methods a little.
 
 ## What each input adds
 
@@ -28,7 +37,7 @@ The model fitted again without one input, compared with the full model on the sa
 
 ## Championship forecasts
 
-Chance given to the eventual champion at four points of each season, on official points (Grand Prix plus sprint). The simulator was tuned on 2022-2024, and all these seasons have been explored since, so 2027 is the only untouched test. One title a year is far too few to prove calibration. Driver scores are averaged over 20 versions of the model. No favourite is named when the top two are within 10 percentage points.
+Chance given to the eventual champion at four points of each season, on official points (Grand Prix plus sprint). The simulator was tuned on 2022-2024, and all these seasons have been explored since, so 2027 is the only untouched test. One title a year is far too few to prove calibration. The forecast made before a season starts has often been wrong: replayed on 2022 to 2026, its favourite missed 6 of 10 titles. Driver scores are averaged over 20 versions of the model. No favourite is named when the top two are within 10 percentage points.
 
 | Season | After race | Title | Champion | Chance given | Forecast favourite |
 |---|---|---|---|---|---|
