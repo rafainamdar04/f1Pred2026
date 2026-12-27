@@ -22,6 +22,7 @@ OUT = data.ROOT / "frontend" / "public" / "api" / "eda.json"
 SHARES = (0.25, 0.5, 0.75)
 GAP_BINS = [("under 0.1 s", 0.1), ("0.1-0.2 s", 0.2), ("0.2-0.3 s", 0.3), ("0.3-0.5 s", 0.5), ("0.5-1.0 s", 1.0), ("over 1.0 s", np.inf)]
 FORM_BINS = [("under 2", 2), ("2-5", 5), ("5-10", 10), ("10-15", 15), ("15 or more", np.inf)]
+SURPRISE_STEP = 5   # the check compares qualifying this many places worse than expected with as expected
 SURPRISE_BINS = [("7+ worse", -6.5), ("4-6 worse", -3.5), ("1-3 worse", -0.5), ("as expected", 0.5),
                  ("1-3 better", 3.5), ("4-6 better", 6.5), ("7+ better", np.inf)]
 
@@ -129,6 +130,55 @@ def podium_by_form(frame: pd.DataFrame) -> dict:
                  y="Podium rate", data={name: rows(t, "form") for name, t in series.items()})
 
 
+def logistic(x: np.ndarray, y: np.ndarray, weight: np.ndarray) -> np.ndarray:
+    """Weighted logistic regression by Newton's method. The tiny penalty only keeps odd resamples solvable."""
+    beta, ridge = np.zeros(x.shape[1]), 1e-4 * np.eye(x.shape[1])
+    for _ in range(50):
+        p = 1 / (1 + np.exp(-x @ beta))
+        step = np.linalg.solve((x * (weight * p * (1 - p))[:, None]).T @ x + ridge, x.T @ (weight * (y - p)) - ridge @ beta)
+        beta = beta + step
+        if np.abs(step).max() < 1e-6:
+            break
+    return beta
+
+
+def surprise_check(seen: pd.DataFrame, n: int = 1000) -> dict:
+    """Podium chance from qualifying position and surprise, then with driver and team form added.
+
+    Position and form each enter straight and as a logarithm, so the fit can bend. The effect is the change
+    in podium chance, in the same qualifying position, from qualifying SURPRISE_STEP places worse than
+    expected instead of as expected, averaged over the top ten qualifiers. Ranges resample whole races.
+    """
+    seen = seen.dropna(subset=["driver_points_form", "team_points_form"])
+    y, surprise = seen.podium.to_numpy(float), seen.quali_surprise.to_numpy(float)
+    q, driver, team = (seen[c].to_numpy(float) for c in ("quali_position", "driver_points_form", "team_points_form"))
+    position = [np.ones(len(seen)), q, np.log(q)]
+    form = [driver, np.log1p(driver), team, np.log1p(team)]
+    race, races = pd.factorize(seen.race)
+    top = q <= 10
+    rng = np.random.default_rng(7)
+    weights = [np.ones(len(seen)), *(np.bincount(rng.integers(0, len(races), len(races)), minlength=len(races))[race].astype(float)
+                                     for _ in range(n))]
+
+    def effects(columns: list[np.ndarray]) -> dict:
+        x = np.column_stack([*columns, surprise])
+        # standardised, so the small penalty treats every column alike
+        centre, spread = x[:, 1:].mean(axis=0), x[:, 1:].std(axis=0)
+        scaled = lambda z: np.column_stack([z[:, 0], (z[:, 1:] - centre) / spread])
+        worse, usual = x[top].copy(), x[top].copy()
+        worse[:, -1], usual[:, -1] = -SURPRISE_STEP, 0
+        fitted, worse, usual = scaled(x), scaled(worse), scaled(usual)
+        chance = lambda z, beta: 1 / (1 + np.exp(-z @ beta))
+        draws = []
+        for w in weights:
+            beta = logistic(fitted, y, w)
+            draws.append(np.average(chance(worse, beta) - chance(usual, beta), weights=w[top]))
+        low, high = np.percentile(draws[1:], [2.5, 97.5])
+        return {"effect": round(float(draws[0]), 4), "low": round(float(low), 4), "high": round(float(high), 4)}
+    return {"places_worse": SURPRISE_STEP, "races": len(races), "drivers": len(seen),
+            "before_form": effects(position), "after_form": effects([*position, *form])}
+
+
 def podium_by_surprise(frame: pd.DataFrame) -> dict:
     seen = frame[frame.quali_surprise.notna()]
     seen = seen.assign(group=cut(seen.quali_surprise, SURPRISE_BINS).astype(str), extra=seen.podium - seen.from_position)
@@ -137,14 +187,23 @@ def podium_by_surprise(frame: pd.DataFrame) -> dict:
     table["from_position"] = seen.groupby("group").from_position.mean()
     extra = interval(seen, "extra", "group").loc[order]
     table["extra"], table["extra_low"], table["extra_high"] = extra.rate, extra.low, extra.high
-    worse, better = seen[seen.quali_surprise <= -4], seen[seen.quali_surprise >= 4]
-    clear = [name for name in order if table.extra_low[name] > 0 or table.extra_high[name] < 0]
+    check = surprise_check(seen)
+    before, after = check["before_form"], check["after_form"]
+    points = lambda e: f"{e['effect'] * 100:+.1f} percentage points (95% range {e['low'] * 100:+.1f} to {e['high'] * 100:+.1f})"
+    clear = lambda e: e["low"] > 0 or e["high"] < 0
+    if clear(before) and not clear(after):
+        meaning = ("Most of the pattern in the bars is form seen from another angle. The expected position is itself predicted from form, so a driver "
+                   "who qualified worse than expected is usually a strong driver in a strong team. Once form is known, the data does not show that "
+                   "surprise adds anything, though the range leaves room for a small effect. A model should not count on it as extra information.")
+    elif clear(after):
+        meaning = "Surprise overlaps with form, but part of its link with the podium remains once form is known, so a model may gain from it."
+    else:
+        meaning = "The data does not show that surprise helps to predict the podium beyond the qualifying position."
     return chart("A", "Podium rate by qualifying surprise",
-                 f"Drivers who qualified 4 or more places worse than expected reached the podium {worse.podium.mean():.0%} of the time, against "
-                 f"{worse.from_position.mean():.0%} for their positions in general. For 4 or more places better it was {better.podium.mean():.0%} against {better.from_position.mean():.0%}.",
-                 (f"The gap between the two bars is what a model could add to qualifying. It is clearer than chance in {len(clear)} of {len(order)} groups"
-                  + (f" ({', '.join(clear)})." if clear else ".")),
-                 races=int(seen.race.nunique()), x="Qualifying compared with expectation (places)", y="Podium rate", data=rows(table, "surprise"))
+                 f"For the same qualifying position, qualifying {SURPRISE_STEP} places worse than expected changes the podium chance by {points(before)}, "
+                 f"but by {points(after)} once driver and team form are included.",
+                 meaning,
+                 races=int(seen.race.nunique()), x="Qualifying compared with expectation (places)", y="Podium rate", data=rows(table, "surprise"), check=check)
 
 
 # ── Part B: the championships ──────────────────────────────────────────────

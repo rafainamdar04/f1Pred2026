@@ -490,6 +490,9 @@ def test_eda_chart_data():
     table = charts["podium_by_qualifying"]["data"]
     assert sum(r["podium"] * r["drivers"] for r in table) == pytest.approx((races.finish <= 3).sum(), abs=1)
 
+    check = charts["podium_by_surprise"]["check"]
+    assert all(check[k]["low"] <= check[k]["effect"] <= check[k]["high"] for k in ("before_form", "after_form"))
+
     # champions and leaders, worked out separately from the chart code
     official = results[results.session.isin(["R", "S"])]
     for kind, column in eda.KINDS.items():
@@ -519,3 +522,21 @@ def test_publishing_keeps_the_eda_charts(sandbox, tmp_path, scores):
     site.build(scores, charts={"new": 2})  # what the update job does
     assert read(out, "eda") == {"new": 2}
     assert read(out, "title-forecast")["season"] == 2027
+
+
+@pytest.mark.parametrize("own_effect", [0.0, -0.25])
+def test_surprise_check_separates_surprise_from_form(own_effect):
+    """Invented races where surprise follows form. Its own effect is either nothing or real, and the check must tell."""
+    rng = np.random.default_rng(1)
+    rows = []
+    for race in range(130):
+        form = rng.uniform(0, 20, 20)
+        position = np.argsort(np.argsort(-form + rng.normal(0, 6, 20))) + 1.0
+        surprise = np.argsort(np.argsort(-form)) + 1.0 - position
+        chance = 1 / (1 + np.exp(-(-2.0 - 0.3 * position + 0.2 * form + own_effect * surprise)))
+        rows.append(pd.DataFrame({"race": race, "podium": rng.uniform(size=20) < chance, "quali_position": position, "quali_surprise": surprise,
+                                  "driver_points_form": form, "team_points_form": np.clip(form + rng.normal(0, 3, 20), 0, None)}))
+    check = eda.surprise_check(pd.concat(rows, ignore_index=True), n=200)
+    assert check["before_form"]["low"] > 0
+    assert (check["after_form"]["low"] > 0) == (own_effect != 0)
+    assert check["after_form"]["high"] > 0
