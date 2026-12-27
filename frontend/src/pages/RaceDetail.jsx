@@ -5,6 +5,8 @@ import { getTeamColor } from '../constants/teamColors';
 import { getCircuitSvg } from '../constants/circuits';
 import { computeRacePhase } from '../utils/phase';
 import { getDriverImage } from '../constants/drivers';
+import { useSeason } from '../hooks/useSeason';
+import { SeasonSwitch } from '../components/SeasonSwitch';
 
 const S = {
   wrap: { maxWidth: '1180px', margin: '0 auto', padding: '0 48px' },
@@ -43,7 +45,7 @@ function CircuitCard({ race, selected, status, onClick }) {
   const isDone = status === 'done';
 
   const fmtDate = (d) => {
-    if (!d) return '—';
+    if (!d) return '-';
     return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   };
 
@@ -151,7 +153,7 @@ function RationaleRow({ rationale }) {
 }
 
 /* ── Prediction column ── */
-function PredCol({ title, rows, updatedAt = null, showDelta = false, preRanks = {} }) {
+function PredCol({ title, rows, updatedAt, subtitle = null, showDelta = false, preRanks = {} }) {
   const [hoveredId, setHoveredId] = useState(null);
 
   const formatRelative = (value) => {
@@ -186,7 +188,7 @@ function PredCol({ title, rows, updatedAt = null, showDelta = false, preRanks = 
     <div style={{ background: '#101010', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px', overflow: 'hidden' }}>
       <div style={{ padding: '12px 18px', borderBottom: '1px solid rgba(255,255,255,.055)' }}>
         <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#888' }}>{title}</div>
-        <div style={{ fontSize: '9px', color: '#444', marginTop: '4px' }}>{formatRelative(updatedAt)}</div>
+        <div style={{ fontSize: '9px', color: '#444', marginTop: '4px' }}>{subtitle ?? formatRelative(updatedAt)}</div>
       </div>
       {rows.map((row, idx) => {
         const pos = row.finish_position ?? (idx + 1);
@@ -238,16 +240,16 @@ function PredCol({ title, rows, updatedAt = null, showDelta = false, preRanks = 
               {imgSrc ? (
                 <img src={imgSrc} alt={row.driver_id}
                   style={{ width: '110%', height: '140%', objectFit: 'cover', objectPosition: 'top center', marginLeft: '-5%', marginTop: '-8%' }}
-                  onError={e => { e.currentTarget.parentElement.style.display = 'none'; }}
+                  onError={e => { e.currentTarget.style.display = 'none'; }}
                 />
               ) : null}
             </div>
 
             <div>
               <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '14px', color: isOut ? '#555' : '#fff' }}>
-                {(row.driver_id || row.driver_name || '').toUpperCase()}
+                {(row.driver_id || row.driver_name || '').split('_').pop().toUpperCase()}
               </div>
-              <div style={{ fontSize: '9px', color: '#333', marginTop: '1px' }}>{row.constructor_id || row.constructor_name || ''}</div>
+              <div style={{ fontSize: '9px', color: '#333', marginTop: '1px' }}>{(row.constructor_id || row.constructor_name || '').replace(/_/g, ' ')}</div>
               {/* Rationale on hover */}
               {isHovered && <RationaleRow rationale={row.rationale} />}
             </div>
@@ -258,12 +260,12 @@ function PredCol({ title, rows, updatedAt = null, showDelta = false, preRanks = 
                 fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '14px', textAlign: 'right',
                 color: delta > 0 ? '#34d058' : delta < 0 ? '#E10600' : '#444',
               }}>
-                {delta > 0 ? `↑${delta}` : delta < 0 ? `↓${Math.abs(delta)}` : '—'}
+                {delta > 0 ? `↑${delta}` : delta < 0 ? `↓${Math.abs(delta)}` : '='}
               </div>
             ) : (
-              row.points > 0 ? (
-                <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', fontFamily: "'DM Mono', monospace" }}>
-                  +{row.points}
+              !showDelta && row.points > 0 ? (
+                <div style={{ fontSize: '10px', color: '#888', textAlign: 'right', fontFamily: "'DM Mono', monospace", whiteSpace: 'nowrap' }}>
+                  {row.points} {row.points === 1 ? 'pt' : 'pts'}
                 </div>
               ) : null
             )}
@@ -290,6 +292,7 @@ function SessionSchedule({ race }) {
   };
 
   const sessions = [
+    race.is_sprint && race.sprint_quali_start_utc ? { label: 'Sprint Qualifying', utc: race.sprint_quali_start_utc, color: '#F59E0B' } : null,
     race.is_sprint && race.sprint_start_utc ? { label: 'Sprint Race', utc: race.sprint_start_utc, color: '#F59E0B' } : null,
     race.quali_start_utc ? { label: 'Qualifying', utc: race.quali_start_utc, color: '#dedede' } : null,
     race.race_start_utc  ? { label: 'Race',       utc: race.race_start_utc,  color: '#E10600'  } : null,
@@ -355,7 +358,6 @@ function SessionSchedule({ race }) {
         background: 'rgba(225,6,0,.03)',
         display: 'flex', alignItems: 'center', gap: '10px',
       }}>
-        <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#E10600', flexShrink: 0 }} />
         <div style={{ fontSize: '11px', color: '#555' }}>
           Pre-qualifying prediction opens {fmtOpen(race.prequali_at_utc)}
         </div>
@@ -364,43 +366,69 @@ function SessionSchedule({ race }) {
   );
 }
 
+/* ── Stage label ── */
+function StageHeader({ label, note }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '16px', marginBottom: '12px' }}>
+      <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#888', display: 'flex', alignItems: 'center', gap: '8px' }}>
+        <span style={{ width: '14px', height: '1px', background: '#E10600', display: 'inline-block' }} />
+        {label}
+      </div>
+      <div style={{ fontSize: '10px', color: '#888' }}>{note}</div>
+    </div>
+  );
+}
+
 /* ── Main ── */
 export function RaceDetail() {
   const { round: roundParam } = useParams();
   const navigate = useNavigate();
-  const { data: calendar } = useApi('/api/calendar');
-  const { data: status } = useApi('/api/status');
-  const { data: results } = useApi('/api/race-results');
+  const { isPast, api, link } = useSeason();
+  const { data: calendar } = useApi(api('/api/calendar'));
+  const { data: status } = useApi(isPast ? null : '/api/status');
+  const { data: results } = useApi(api('/api/race-results'));
 
-  const roundsComplete = status?.rounds_completed ?? 0;
+  const roundsComplete = isPast ? (results?.races?.length ?? 0) : (status?.rounds_completed ?? 0);
+  const statusReady = isPast ? results != null : status != null;
   const resultsRounds = results?.races?.map(r => r.round) ?? [];
 
   const [selectedRound, setSelectedRound] = useState(roundParam ? parseInt(roundParam, 10) : null);
 
   useEffect(() => {
+    if (!roundParam && !statusReady) return;
     if (!roundParam && calendar?.races?.length) {
       const nextRace = calendar.races.find(r => r.round > roundsComplete);
       if (nextRace) setSelectedRound(nextRace.round);
       else setSelectedRound(calendar.races[calendar.races.length - 1]?.round ?? null);
     }
-  }, [roundParam, calendar, roundsComplete]);
+  }, [roundParam, calendar, roundsComplete, statusReady]);
 
   const races = calendar?.races ?? [];
+  // cancelled races sit in the strip by date, greyed out and not clickable
+  const strip = [
+    ...races.map(race => ({ race, key: `r${race.round}` })),
+    ...(calendar?.cancelled ?? []).map(race => ({ race, key: `c${race.short}${race.date}`, cancelled: true })),
+  ].sort((a, b) => a.race.date.localeCompare(b.race.date));
   const selectedRace = races.find(r => r.round === selectedRound);
   const { phase, prequali_available: prequaliReady, postquali_available: postqualiReady, result_available: resultReady }
     = computeRacePhase(selectedRace);
 
-  const { data: prequali } = useApi(selectedRound && prequaliReady ? `/api/predictions/${selectedRound}/prequali` : null);
-  const { data: postquali } = useApi(selectedRound && postqualiReady ? `/api/predictions/${selectedRound}/postquali` : null);
-  const { data: accuracy } = useApi(selectedRound && resultsRounds.includes(selectedRound) ? `/api/predictions/${selectedRound}/accuracy` : null);
+  const { data: prequali } = useApi(selectedRound && prequaliReady ? api(`/api/predictions/${selectedRound}/prequali`) : null);
+  const { data: postquali } = useApi(selectedRound && postqualiReady ? api(`/api/predictions/${selectedRound}/postquali`) : null);
+  const hasQualiPrediction = selectedRace?.has_qualifying_prediction !== false;
+  const { data: qualifying } = useApi(selectedRound && prequaliReady && phase !== 'upcoming' && hasQualiPrediction ? api(`/api/predictions/${selectedRound}/qualifying`) : null);
+  const { data: accuracy } = useApi(selectedRound && resultsRounds.includes(selectedRound) ? api(`/api/predictions/${selectedRound}/accuracy`) : null);
 
   const actualResult = results?.races?.find(r => r.round === selectedRound);
 
   const preRanks = {};
   prequali?.rows?.forEach((row, idx) => { preRanks[row.driver_id] = idx + 1; });
 
-  const postqualiRanks = {};
-  postquali?.rows?.forEach((row, idx) => { postqualiRanks[row.driver_id] = idx + 1; });
+  // the result is compared with the last prediction published before the race
+  const latestPrediction = postquali ?? prequali;
+  const latestRanks = {};
+  latestPrediction?.rows?.forEach((row, idx) => { latestRanks[row.driver_id] = idx + 1; });
+  const hasPrediction = Object.keys(latestRanks).length > 0;
 
   const actualRows = actualResult
     ? (actualResult.podium || []).map(p => ({
@@ -414,7 +442,7 @@ export function RaceDetail() {
       }))
     : [];
 
-  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '—';
+  const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '-';
 
   return (
     <div style={S.wrap}>
@@ -424,27 +452,30 @@ export function RaceDetail() {
           <div>
             <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ width: '14px', height: '1px', background: '#E10600', display: 'inline-block' }} />
-              2026 Season
+              {calendar?.season} Season
             </div>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 'clamp(24px, 2.5vw, 36px)', color: '#fff', letterSpacing: '-.5px', lineHeight: 1 }}>Race Calendar</div>
           </div>
-          <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', lineHeight: 1.8, fontFamily: "'DM Mono', monospace" }}>Click a circuit to view<br />prediction breakdown</div>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '10px' }}>
+            <SeasonSwitch onChange={(year) => { setSelectedRound(null); navigate(year ? `/race?season=${year}` : '/race', { replace: true }); }} />
+            <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', lineHeight: 1.8, fontFamily: "'DM Mono', monospace" }}>Click a circuit to view<br />prediction breakdown</div>
+          </div>
         </div>
 
         {/* Circuit scroll */}
         <div style={{ marginBottom: '52px' }}>
           <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '2px', scrollbarWidth: 'none' }}>
-            {races.map(race => {
-              const status = getRaceStatus(race, resultsRounds, roundsComplete);
+            {strip.map(({ race, key, cancelled }) => {
+              const status = cancelled ? 'cancelled' : getRaceStatus(race, resultsRounds, roundsComplete);
               return (
                 <CircuitCard
-                  key={race.round}
+                  key={key}
                   race={race}
                   selected={race.round === selectedRound}
                   status={status}
                   onClick={() => {
                     setSelectedRound(race.round);
-                    navigate(`/race/${race.round}`, { replace: true });
+                    navigate(link(`/race/${race.round}`), { replace: true });
                   }}
                 />
               );
@@ -488,7 +519,7 @@ export function RaceDetail() {
                 }}>
                   {accuracy.hits}/3 top-3 hits{accuracy.p1_correct ? ' · P1 correct' : ''}
                 </div>
-                <div style={{ display: 'flex', gap: '10px', marginLeft: 'auto' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginLeft: 'auto' }}>
                   {['Predicted', 'Actual'].map((label, li) => {
                     const ids = li === 0 ? accuracy.predicted_top3 : accuracy.actual_top3;
                     return (
@@ -496,7 +527,7 @@ export function RaceDetail() {
                         <span style={{ fontSize: '9px', color: '#444', letterSpacing: '1px', textTransform: 'uppercase' }}>{label}:</span>
                         {ids.map((id, i) => (
                           <span key={id} style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '13px', color: i === 0 ? '#fff' : '#888' }}>
-                            {id.toUpperCase()}{i < ids.length - 1 ? '' : ''}
+                            {id.split('_').pop().toUpperCase()}
                           </span>
                         ))}
                       </div>
@@ -515,7 +546,7 @@ export function RaceDetail() {
                 </div>
                 <div style={{ background: '#101010', border: '1px solid rgba(245,158,11,.2)', borderRadius: '3px', overflow: 'hidden' }}>
                   <div style={{ padding: '10px 18px', borderBottom: '1px solid rgba(245,158,11,.15)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#F59E0B' }}>Top 8 — Sprint</div>
+                    <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#F59E0B' }}>Sprint top 8</div>
                     <div style={{ fontSize: '9px', color: '#444' }}>Points awarded: 8-7-6-5-4-3-2-1</div>
                   </div>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
@@ -538,7 +569,7 @@ export function RaceDetail() {
                             <div style={{ fontSize: '9px', color: '#444' }}>{p.constructor_name || ''}</div>
                           </div>
                           <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#F59E0B', textAlign: 'right' }}>
-                            +{p.points}
+                            {p.points} {p.points === 1 ? 'pt' : 'pts'}
                           </div>
                         </div>
                       );
@@ -548,7 +579,29 @@ export function RaceDetail() {
               </div>
             )}
 
-            {/* Comparison grid — gated by race-week phase */}
+            {/* Qualifying: predicted vs actual */}
+            {qualifying && (
+              <div style={{ marginBottom: '36px' }}>
+                <StageHeader label="Qualifying" note={qualifying.actual
+                  ? `${qualifying.actual.mae.toFixed(1)} places off on average · pole ${qualifying.actual.pole_correct ? 'correct' : 'missed'} · ${qualifying.actual.top3_hits}/3 of top 3`
+                  : 'Actual order appears here after qualifying'} />
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: qualifying.actual ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
+                  <PredCol title="Predicted Qualifying" rows={qualifying.rows ?? []} updatedAt={qualifying.created_at ?? null} />
+                  {qualifying.actual && (
+                    <PredCol
+                      title="Actual Qualifying"
+                      subtitle="Arrow = places gained or lost against the prediction, = no change"
+                      rows={qualifying.actual.rows}
+                      showDelta
+                      preRanks={Object.fromEntries(qualifying.rows.map((row, idx) => [row.driver_id, idx + 1]))}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
+            {qualifying && <StageHeader label="Race" note={postquali ? 'Predicted again using the real qualifying order' : 'Predicted from the expected qualifying order'} />}
+
+            {/* Comparison grid, gated by race-week phase */}
             {(() => {
               const showActual = resultReady && actualRows.length > 0;
               const fmtOpen = (d) => d
@@ -570,29 +623,32 @@ export function RaceDetail() {
 
               const n = [prequali, postquali, showActual ? true : null].filter(Boolean).length;
               return (
-                <div style={{ display: 'grid', gridTemplateColumns: n === 3 ? 'repeat(3, 1fr)' : n === 2 ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
+                <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: n === 3 ? 'repeat(3, 1fr)' : n === 2 ? 'repeat(2, 1fr)' : '1fr', gap: '16px' }}>
                   {prequali && (
                     <PredCol
-                      title="Pre-Qualifying"
+                      title="Race · Before Qualifying"
                       rows={prequali.rows ?? []}
                       updatedAt={prequali.created_at ?? null}
                     />
                   )}
                   {postquali && (
                     <PredCol
-                      title="Post-Qualifying"
+                      title="Race · After Qualifying"
                       rows={postquali.rows ?? []}
                       updatedAt={postquali.created_at ?? null}
-                      showDelta
+                      showDelta={Object.keys(preRanks).length > 0}
                       preRanks={preRanks}
                     />
                   )}
                   {showActual && (
                     <PredCol
                       title="Actual Result"
+                      subtitle={hasPrediction
+                        ? `Arrow = places gained or lost against the ${postquali ? '' : 'before-qualifying '}prediction, = no change`
+                        : 'No prediction was published before this race'}
                       rows={actualRows}
-                      showDelta={Object.keys(postqualiRanks).length > 0}
-                      preRanks={postqualiRanks}
+                      showDelta={hasPrediction}
+                      preRanks={latestRanks}
                     />
                   )}
                 </div>

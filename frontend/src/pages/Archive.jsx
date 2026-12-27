@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useApi } from '../hooks/useApi';
 import { getTeamColor } from '../constants/teamColors';
+import { useSeason } from '../hooks/useSeason';
+import { SeasonSwitch } from '../components/SeasonSwitch';
 
 const S = {
   wrap: { maxWidth: '1180px', margin: '0 auto', padding: '0 48px' },
@@ -16,7 +18,7 @@ const S = {
 };
 
 const fmtDate = (d) => {
-  if (!d) return '—';
+  if (!d) return '-';
   return new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
@@ -57,7 +59,7 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
 
       {/* Race name */}
       <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '18px', color: '#fff', marginBottom: '10px' }}>
-        {race.name?.replace(' Grand Prix', '') || '—'} GP
+        {race.name?.replace(' Grand Prix', '') || '-'} GP
       </div>
 
       {/* Race winner */}
@@ -73,7 +75,7 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
           Sprint winner: <span style={{ color: '#F59E0B', fontWeight: 500 }}>
             {(sprintP1.driver_name || sprintP1.driver_id || '').split(' ').pop()}
           </span>
-          <span style={{ color: '#555', marginLeft: '6px' }}>+{sprintP1.points} pts</span>
+          <span style={{ color: '#555', marginLeft: '6px' }}>{sprintP1.points} pts</span>
         </div>
       )}
 
@@ -92,7 +94,7 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
                 <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '11px', color: i === 0 ? '#F59E0B' : '#888' }}>
                   {i + 1}. {(p.driver_name || p.driver_id || '').split(' ').pop().toUpperCase()}
                 </span>
-                <span style={{ fontSize: '9px', color: '#555' }}>+{p.points}</span>
+                <span style={{ fontSize: '9px', color: '#555' }}>{p.points} pts</span>
               </div>
             );
           })}
@@ -110,7 +112,6 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
                   {i + 1}. {id.toUpperCase()}
                 </div>
               ))}
-              {ids.length === 0 && <div style={{ fontSize: '11px', color: '#444' }}>—</div>}
             </div>
           ))}
         </div>
@@ -140,7 +141,7 @@ function UpcomingRaceCard({ race, onClick }) {
         </div>
       </div>
       <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '18px', color: '#555', marginBottom: '8px' }}>
-        {race.name?.replace(' Grand Prix', '') || '—'} GP
+        {race.name?.replace(' Grand Prix', '') || '-'} GP
       </div>
       <div style={{ fontSize: '11px', color: '#333' }}>{fmtDate(race.date)}</div>
     </div>
@@ -149,11 +150,12 @@ function UpcomingRaceCard({ race, onClick }) {
 
 export function Archive() {
   const navigate = useNavigate();
-  const { data: calendar }    = useApi('/api/calendar');
-  const { data: history }     = useApi('/api/predictions/history');
-  const { data: results }     = useApi('/api/race-results');
-  const { data: allAccuracy } = useApi('/api/predictions/accuracy');
-  const { data: status }      = useApi('/api/status');
+  const { isPast, api, link } = useSeason();
+  const { data: calendar }    = useApi(api('/api/calendar'));
+  const { data: history }     = useApi(api('/api/predictions/history'));
+  const { data: results }     = useApi(api('/api/race-results'));
+  const { data: allAccuracy } = useApi(api('/api/predictions/accuracy'));
+  const { data: status }      = useApi(isPast ? null : '/api/status');
 
   const accuracyByRound = {};
   if (allAccuracy) allAccuracy.forEach(a => { accuracyByRound[a.round] = a; });
@@ -207,14 +209,17 @@ export function Archive() {
           <div>
             <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{ width: '14px', height: '1px', background: '#E10600', display: 'inline-block' }} />
-              Season History
+              {calendar?.season} Season History
             </div>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 'clamp(24px, 2.5vw, 36px)', color: '#fff', letterSpacing: '-.5px', lineHeight: 1 }}>Season Archive</div>
           </div>
           <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', lineHeight: 1.8, fontFamily: "'DM Mono', monospace" }}>
-            {completedRaces.length} / {allCalendarRaces.length} races complete<br />
-            {sprintRounds > 0 && `${sprintRounds} sprint weekends · `}
-            {overallHits !== null ? `${overallHits}/${totalPossible} top-3 hits` : 'All predictions & results'}
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}><SeasonSwitch /></div>
+            {completedRaces.length > 0
+              ? `${completedRaces.length} / ${allCalendarRaces.length} races complete`
+              : `${allCalendarRaces.length} races, none run yet`}<br />
+            {[sprintRounds > 0 && `${sprintRounds} sprint weekends`,
+              totalPossible > 0 && `${overallHits}/${totalPossible} top-3 hits`].filter(Boolean).join(' · ')}
           </div>
         </div>
 
@@ -222,7 +227,7 @@ export function Archive() {
         {completedRaces.length > 0 && (
           <div style={{ marginBottom: '52px' }}>
             <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '16px' }}>
-              Completed — {completedRaces.length} races
+              Completed: {completedRaces.length} races
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '12px' }}>
               {completedRaces.map(calRace => {
@@ -233,7 +238,7 @@ export function Archive() {
                     race={race}
                     calRace={calRace}
                     accuracy={accuracyByRound[calRace.round] ?? null}
-                    onClick={() => navigate(`/race/${calRace.round}`)}
+                    onClick={() => navigate(link(`/race/${calRace.round}`))}
                   />
                 );
               })}
@@ -245,14 +250,14 @@ export function Archive() {
         {upcomingRaces.length > 0 && (
           <div style={{ marginBottom: '52px' }}>
             <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#333', marginBottom: '16px' }}>
-              Remaining — {upcomingRaces.length} races
+              Remaining: {upcomingRaces.length} races
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '8px' }}>
               {upcomingRaces.map(race => (
                 <UpcomingRaceCard
                   key={race.round}
                   race={race}
-                  onClick={() => navigate(`/race/${race.round}`)}
+                  onClick={() => navigate(link(`/race/${race.round}`))}
                 />
               ))}
             </div>
@@ -263,7 +268,7 @@ export function Archive() {
         <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '16px' }}>Model Predictability Leaderboard</div>
         {leaderboard.length === 0 ? (
           <div style={{ background: '#0c0c0c', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px', padding: '40px', textAlign: 'center', fontSize: '12px', color: '#444' }}>
-            No prediction history yet
+            Fills in after the first race that had a published prediction.
           </div>
         ) : (
           <div style={{ background: '#0c0c0c', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px', overflow: 'hidden' }}>
@@ -287,8 +292,8 @@ export function Archive() {
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <div style={{ width: '3px', height: '28px', borderRadius: '1px', background: tc, flexShrink: 0 }} />
                           <div>
-                            <div style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>{d.driver_id.toUpperCase()}</div>
-                            <div style={{ fontSize: '10px', color: '#444' }}>{d.constructor_id}</div>
+                            <div style={{ fontSize: '13px', fontWeight: 500, color: '#fff' }}>{d.driver_id.split('_').pop().toUpperCase()}</div>
+                            <div style={{ fontSize: '10px', color: '#444' }}>{d.constructor_id.replace(/_/g, ' ')}</div>
                           </div>
                         </div>
                       </td>

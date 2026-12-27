@@ -42,7 +42,7 @@ function CountdownPanel({ raceStartUtc }) {
   const t = useCountdown(raceStartUtc);
 
   const localTime = (() => {
-    if (!raceStartUtc) return '—';
+    if (!raceStartUtc) return '-';
     const d = new Date(new Date(raceStartUtc).getTime() + tzOffset * 3600000);
     const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     return `${d.getUTCDate()} ${months[d.getUTCMonth()]} ${d.getUTCFullYear()} · ${String(d.getUTCHours()).padStart(2,'0')}:${String(d.getUTCMinutes()).padStart(2,'0')}`;
@@ -108,7 +108,7 @@ function PodiumStrip({ results }) {
   const p1 = lastRace.podium[0];
   const p2 = lastRace.podium[1];
   const p3 = lastRace.podium[2];
-  const gpShort = lastRace.race_name?.replace(' Grand Prix', ' GP') ?? 'Last Race';
+  const gpShort = lastRace.name?.replace(' Grand Prix', ' GP') ?? 'Last Race';
 
   const Cell = ({ driver, place, center }) => {
     if (!driver) return null;
@@ -147,7 +147,7 @@ function PodiumStrip({ results }) {
         </div>
         {driver.points > 0 && (
           <div style={{ marginTop: '6px', fontSize: '10px', fontFamily: "'DM Mono', monospace", color: '#555' }}>
-            +{driver.points}
+            {driver.points} pts
           </div>
         )}
       </div>
@@ -258,6 +258,43 @@ function SectionHeader({ eyebrow, title, meta }) {
   );
 }
 
+/* ── Title forecast ── */
+function ForecastPanel({ title, rows, nameKey, idKey }) {
+  const top = rows[0]?.chance || 1;
+  return (
+    <div style={S.panel}>
+      <div style={S.panelHead}>
+        <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '16px', color: '#fff' }}>{title}</div>
+        <span style={S.chip('muted')}>Chance of title</span>
+      </div>
+      {rows.map((r, i) => {
+        const tc = getTeamColor(r.constructor_name);
+        const pct = r.chance * 100;
+        return (
+          <div key={r[idKey]} style={{
+            display: 'grid', gridTemplateColumns: '34px 1fr 64px', gap: '10px', alignItems: 'center',
+            padding: '11px 18px 11px 14px', borderBottom: '1px solid rgba(255,255,255,.02)',
+          }}>
+            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '16px', color: i === 0 ? '#E10600' : i < 3 ? '#dedede' : '#444', textAlign: 'center' }}>{i + 1}</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: '10px' }}>
+                <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#fff' }}>{r[nameKey]}</span>
+                <span style={{ fontSize: '10px', color: '#888', fontFamily: "'DM Mono', monospace", whiteSpace: 'nowrap' }}>{r.low}–{r.high} pts</span>
+              </div>
+              <div style={{ height: '2px', background: 'rgba(255,255,255,.055)', marginTop: '6px', overflow: 'hidden' }}>
+                <div style={{ height: '100%', background: tc, width: `${(r.chance / top) * 100}%`, transition: 'width 1.4s cubic-bezier(.16,1,.3,1)' }} />
+              </div>
+            </div>
+            <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '18px', color: '#fff', textAlign: 'right' }}>
+              {r.chance === 0 ? '0%' : pct < 1 ? '<1%' : pct > 99 && pct < 100 ? '>99%' : `${pct.toFixed(0)}%`}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /* ── Main ── */
 export function Home() {
   const navigate = useNavigate();
@@ -265,10 +302,16 @@ export function Home() {
   const { data: prePred } = useApi('/api/predictions/next/prequali');
   const { data: calendar } = useApi('/api/calendar');
   const { data: metrics } = useApi('/api/metrics');
-  const { data: driverStandings } = useApi('/api/standings/drivers', { pollInterval: 60000 });
-  const { data: constructorStandings } = useApi('/api/standings/constructors', { pollInterval: 60000 });
-  const { data: status } = useApi('/api/status', { pollInterval: 60000 });
+  const { data: driverStandings } = useApi('/api/standings/drivers');
+  const { data: constructorStandings } = useApi('/api/standings/constructors');
+  const { data: status } = useApi('/api/status');
   const { data: raceResults } = useApi('/api/race-results');
+  const { data: forecast } = useApi('/api/title-forecast');
+  const { data: seasons } = useApi('/api/seasons');
+  // before the first race, the standings panel shows last season's final table instead of zeros
+  const lastSeason = status && !(status.rounds_completed > 0) ? seasons?.past?.[0] : null;
+  const { data: pastDrivers } = useApi(lastSeason ? `/api/${lastSeason}/standings/drivers` : null);
+  const { data: pastTeams } = useApi(lastSeason ? `/api/${lastSeason}/standings/constructors` : null);
 
   const predictions = nextPred || prePred;
   const round = predictions?.round;
@@ -283,10 +326,11 @@ export function Home() {
 
   const roundsComplete = status?.rounds_completed ?? 0;
   const hitRate = metrics?.overall?.prequali?.top3_hit ?? null;
-  const topDriver = driverStandings?.drivers?.[0];
-  const topTeam = constructorStandings?.constructors?.[0];
-  const drivers = driverStandings?.drivers || [];
-  const constructors = constructorStandings?.constructors || [];
+  const topDriver = driverStandings?.drivers?.find(d => d.points > 0);
+  const topTeam = constructorStandings?.constructors?.find(t => t.points > 0);
+  const drivers = (lastSeason ? pastDrivers : driverStandings)?.drivers || [];
+  const constructors = (lastSeason ? pastTeams : constructorStandings)?.constructors || [];
+  const standingsTag = lastSeason ? `${lastSeason} final` : `R${roundsComplete}`;
   const maxDrvPts = drivers[0]?.points || 1;
   const maxTeamPts = constructors[0]?.points || 1;
   const p2Gap = drivers.length >= 2 ? (drivers[0]?.points ?? 0) - (drivers[1]?.points ?? 0) : null;
@@ -297,8 +341,18 @@ export function Home() {
   const animTeamPts = useCountUp(topTeam?.points ?? 0);
   const animHitPct = useCountUp(hitRate != null ? Math.round(hitRate * 100) : 0);
 
+  // boxes without a value yet are left out: no leaders before the first race
+  const statBoxes = [
+    roundsComplete > 0
+      ? { val: animRounds, lbl: 'Races complete' }
+      : { val: calendar?.races?.length ?? 0, lbl: `Races in ${calendar?.season ?? 'the'} season` },
+    topDriver && { val: `${animLeaderPts}`, lbl: `${topDriver.driver_name || topDriver.driver_id} pts`, color: '#27F4D2' },
+    topTeam && { val: `${animTeamPts}`, lbl: `${topTeam.constructor_name} WCC` },
+    hitRate !== null && { val: `${animHitPct}%`, lbl: metrics?.source === 'backtest' ? 'Backtest top-3 rate' : 'Model top-3 rate', color: '#F59E0B' },
+  ].filter(Boolean);
+
   const formatDate = (d) => {
-    if (!d) return '—';
+    if (!d) return '-';
     const dt = new Date(d);
     return dt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
   };
@@ -322,7 +376,7 @@ export function Home() {
   return (
     <div style={S.wrap}>
       {/* ── Hero ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '64px', padding: '72px 0 64px', alignItems: 'start' }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: '64px', padding: '72px 0 64px', alignItems: 'start' }}>
         {/* Left */}
         <div>
           <div style={{ fontSize: '10px', fontWeight: 500, letterSpacing: '4px', color: '#444', textTransform: 'uppercase', marginBottom: '18px', display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -340,8 +394,7 @@ export function Home() {
           </div>
 
           <div style={{ fontSize: '12px', color: '#888', marginBottom: '32px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ color: '#444' }}>—</span>
-            {race?.name || '2026 Season'}
+            {race?.name || (calendar ? `${calendar.season} Season` : '')}
           </div>
 
           {/* Stat items */}
@@ -367,17 +420,19 @@ export function Home() {
                   </div>
                 )}
                 <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#27F4D2' }}>
-                  {modelPick ? modelPick.driver_id.toUpperCase() : '—'}
+                  {modelPick ? modelPick.driver_id.split('_').pop().toUpperCase() : '-'}
                 </div>
               </div>
               <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Model's pick · P1</div>
             </div>
 
-            {/* Alpha */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-              <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#dedede' }}>{`${(alpha * 100).toFixed(0)}%`}</div>
-              <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Qualifying weight</div>
-            </div>
+            {/* Alpha: only the post-qualifying model uses qualifying */}
+            {nextPred && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#dedede' }}>{`${(alpha * 100).toFixed(0)}%`}</div>
+                <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Qualifying weight</div>
+              </div>
+            )}
 
             {/* Freshness */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
@@ -395,18 +450,13 @@ export function Home() {
       <PodiumStrip results={raceResults} />
 
       {/* ── Stats row ── */}
-      <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)',
+      <div className="m-two" style={{
+        display: 'grid', gridTemplateColumns: `repeat(${statBoxes.length}, 1fr)`,
         gap: '1px', background: 'rgba(255,255,255,.055)',
         border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px',
         overflow: 'hidden', marginBottom: '80px',
       }}>
-        {[
-          { val: animRounds, lbl: 'Races complete' },
-          { val: topDriver ? `${animLeaderPts}` : '—', lbl: topDriver ? `${topDriver.driver_name || topDriver.driver_id} pts` : 'Championship leader', color: '#27F4D2' },
-          { val: topTeam ? `${animTeamPts}` : '—', lbl: topTeam ? `${topTeam.constructor_name} WCC` : 'Constructors leader' },
-          { val: hitRate !== null ? `${animHitPct}%` : '—', lbl: 'Model hit rate', color: '#F59E0B' },
-        ].map(s => (
+        {statBoxes.map(s => (
           <div key={s.lbl} style={{ background: '#0c0c0c', padding: '22px 24px' }}>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: '36px', color: s.color || '#fff', lineHeight: 1, letterSpacing: '-1px', marginBottom: '6px' }}>{s.val}</div>
             <div style={{ fontSize: '9px', letterSpacing: '2px', textTransform: 'uppercase', color: '#444' }}>{s.lbl}</div>
@@ -418,10 +468,10 @@ export function Home() {
       <SectionHeader
         eyebrow="FIA Formula One"
         title="Championship Standings"
-        meta={`After R${roundsComplete} · ${race?.short || '—'}`}
+        meta={lastSeason ? `${lastSeason} final standings · ${seasons.current} starts soon` : roundsComplete ? `After R${roundsComplete}` : 'Pre-season'}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', marginBottom: '80px' }}>
+      <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', marginBottom: '80px' }}>
         {/* WDC */}
         <div style={S.panel}>
           <div style={S.panelHead}>
@@ -432,7 +482,7 @@ export function Home() {
                   +{p2Gap} lead
                 </span>
               )}
-              <span style={S.chip('muted')}>WDC · R{roundsComplete}</span>
+              <span style={S.chip('muted')}>WDC · {standingsTag}</span>
             </div>
           </div>
           {drivers.length === 0 ? (
@@ -446,7 +496,7 @@ export function Home() {
         <div style={S.panel}>
           <div style={S.panelHead}>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '16px', color: '#fff' }}>Constructors</div>
-            <span style={S.chip('muted')}>WCC · R{roundsComplete}</span>
+            <span style={S.chip('muted')}>WCC · {standingsTag}</span>
           </div>
           {constructors.length === 0 ? (
             <div style={{ padding: '24px', fontSize: '12px', color: '#444' }}>Loading standings…</div>
@@ -455,6 +505,24 @@ export function Home() {
           )}
         </div>
       </div>
+
+      {/* ── Title forecast ── */}
+      {forecast && (
+        <>
+          <SectionHeader
+            eyebrow="If the season ran 20,000 times"
+            title="Title Forecast"
+            meta={`${forecast.races_remaining} races to go · form through ${forecast.form_through.replace('Grand Prix', 'GP')}`}
+          />
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', alignItems: 'start', marginBottom: '14px' }}>
+            <ForecastPanel title="Drivers" rows={forecast.drivers.slice(0, 10)} nameKey="driver_name" idKey="driver_id" />
+            <ForecastPanel title="Constructors" rows={forecast.constructors.slice(0, 10)} nameKey="constructor_name" idKey="constructor_id" />
+          </div>
+          <div style={{ fontSize: '10px', color: '#888', marginBottom: '80px' }}>
+            Points shown are the range that covers 80% of simulated seasons. Updated after every race.
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -2,12 +2,14 @@ import { useNavigate } from 'react-router-dom';
 import { useApi } from '../hooks/useApi';
 import { getTeamColor } from '../constants/teamColors';
 import { getDriverImage } from '../constants/drivers';
+import { useSeason } from '../hooks/useSeason';
+import { SeasonSwitch } from '../components/SeasonSwitch';
 
 const S = {
   wrap: { maxWidth: '1180px', margin: '0 auto', padding: '0 48px' },
 };
 
-function DriverCard({ driver }) {
+function DriverCard({ driver, season }) {
   const navigate = useNavigate();
   const tc = getTeamColor(driver.constructor_name);
   const lastName = (driver.driver_name || driver.driver_id || '').split(' ').slice(-1)[0];
@@ -16,7 +18,7 @@ function DriverCard({ driver }) {
 
   return (
     <div
-      onClick={() => navigate(`/drivers/${driver.driver_id}`)}
+      onClick={() => navigate(season ? `/drivers/${driver.driver_id}?season=${season}` : `/drivers/${driver.driver_id}`)}
       style={{
         background: '#0c0c0c', border: '1px solid rgba(255,255,255,.055)',
         borderRadius: '3px', overflow: 'hidden', cursor: 'pointer',
@@ -90,7 +92,7 @@ function DriverCard({ driver }) {
         {/* Stats row */}
         <div style={{ display: 'flex', gap: '12px', borderTop: '1px solid rgba(255,255,255,.04)', paddingTop: '10px' }}>
           {[
-            { val: driver.points ?? '—', lbl: 'pts' },
+            { val: driver.points ?? '-', lbl: 'pts' },
             { val: driver.wins ?? 0, lbl: 'wins' },
             { val: driver.podiums ?? 0, lbl: 'pods' },
           ].map(s => (
@@ -108,23 +110,36 @@ function DriverCard({ driver }) {
 }
 
 export function Drivers() {
-  const { data: standings } = useApi('/api/standings/drivers');
+  const { season, isPast } = useSeason();
+  const { data: seasons } = useApi('/api/seasons');
+  const { data: current } = useApi(isPast ? null : '/api/standings/drivers');
+  // before the first race of the season, show last season's final table instead of all zeros
+  const noRacesYet = !isPast && current && current.drivers.every(d => d.points === 0);
+  const fallback = noRacesYet && seasons?.past?.length ? String(seasons.past[0]) : null;
+  const shown = isPast ? season : fallback;
+  const { data: past } = useApi(shown ? `/api/${shown}/standings/drivers` : null);
+  const standings = shown ? past : current;
   const drivers = standings?.drivers ?? [];
 
   return (
     <div style={S.wrap}>
       <div style={{ padding: '56px 0 80px' }}>
-        <div style={{ marginBottom: '28px' }}>
+        <div style={{ marginBottom: '28px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: '16px', flexWrap: 'wrap' }}>
+          <div>
           <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ width: '14px', height: '1px', background: '#E10600', display: 'inline-block' }} />
-            2026 Season
+            {standings?.season} Season
           </div>
           <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: 'clamp(24px, 2.5vw, 36px)', color: '#fff', letterSpacing: '-.5px', lineHeight: 1 }}>
             Driver Profiles
           </div>
           <div style={{ marginTop: '8px', fontSize: '11px', color: '#444' }}>
-            {drivers.length} drivers · click to view race history and prediction accuracy
+            {fallback
+              ? `No ${seasons.current} races yet, so this is the ${fallback} final table. Click a driver for their ${fallback} season.`
+              : `${drivers.length} drivers · click to view race history and prediction accuracy`}
           </div>
+          </div>
+          <SeasonSwitch />
         </div>
 
         {drivers.length === 0 ? (
@@ -137,7 +152,7 @@ export function Drivers() {
             gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))',
             gap: '10px',
           }}>
-            {drivers.map(d => <DriverCard key={d.driver_id} driver={d} />)}
+            {drivers.map(d => <DriverCard key={d.driver_id} driver={d} season={shown} />)}
           </div>
         )}
       </div>

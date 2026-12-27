@@ -4,7 +4,7 @@
 // cadence, so a baked-in `phase` would go stale between runs. The appointed
 // times (prequali_at_utc / postquali_at_utc / result_at_utc) are fixed
 // timestamps, so we recompute phase + availability from the current clock here
-// — the lifecycle stays live (Upcoming -> Pre-Quali Out -> Post-Quali Out ->
+// so the lifecycle stays live (Upcoming -> Pre-Quali Out -> Post-Quali Out ->
 // Complete) on every render, while only the prediction *content* waits for CI.
 
 function ts(value) {

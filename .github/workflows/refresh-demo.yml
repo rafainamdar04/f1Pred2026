@@ -1,49 +1,80 @@
-name: Refresh demo data
+name: Update site data
 
-# Runs the F1 pipeline on a schedule and commits the regenerated static API
-# snapshot. The commit triggers the static host (Vercel/Netlify) to redeploy,
-# so the live demo stays current without an always-on backend.
+# Every hour, a quick check (no downloads) decides whether anything is missing or due:
+# seasons not yet verified, a finished session without results, a prediction to make
+# before its freeze, the weekly calendar check. Only then does the full update run.
+# It retries every hour until all data is in and verified. A run that changes nothing
+# commits nothing. The job fails (GitHub emails you) when data breaks a rule or
+# results are more than 3 days late; broken data is never published.
 
 on:
   schedule:
-    - cron: "0 6 * * *"        # daily at 06:00 UTC
-  workflow_dispatch: {}         # manual "Run workflow" button
+    - cron: "17 * * * *"   # :17 past each hour, away from the busy top of the hour
+  workflow_dispatch: {}
 
 permissions:
   contents: write
+  actions: write           # to keep this schedule switched on through the off-season
 
 concurrency:
-  group: refresh-demo
+  group: update-site-data
   cancel-in-progress: false
 
 jobs:
-  refresh:
+  update:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-          cache: pip
+          python-version: "3.12"
 
-      - name: Install dependencies
+      - name: Anything to do?
+        id: due
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          python -m f1.due >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "due=true" >> "$GITHUB_OUTPUT"; fi
 
-      - name: Run pipeline + snapshot API
-        run: python scripts/refresh_demo.py
+      # GitHub switches off scheduled workflows after 60 days without repository activity.
+      # Re-enabling it twice a month keeps it on when the off-season brings no commits.
+      - name: Keep the schedule switched on
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$(date -u +%d)" = "01" ] || [ "$(date -u +%d)" = "15" ] && [ "$(date -u +%H)" = "06" ]; then
+            gh api -X PUT "repos/${{ github.repository }}/actions/workflows/refresh-demo.yml/enable"
+          fi
 
-      - name: Commit refreshed snapshot
+      - name: Install
+        if: steps.due.outputs.due == 'true'
+        run: pip install -r requirements-dev.txt
+
+      - name: Tests
+        if: steps.due.outputs.due == 'true'
+        run: python -m pytest -q
+
+      - name: Sync calendar, download, check, rebuild the site data
+        id: update
+        if: steps.due.outputs.due == 'true'
+        run: python -m f1 update
+
+      - name: Commit
+        # also after a failed update when it says so: frozen predictions and verified seasons are never lost
+        if: ${{ !cancelled() && steps.update.outputs.commit == 'true' }}
         run: |
           git config user.name "demo-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add frontend/public/api
+          git add data_ref docs README.md frontend/public/api
           if git diff --cached --quiet; then
-            echo "No snapshot changes to commit."
-          else
-            git commit -m "chore: refresh demo snapshot ($(date -u +%FT%TZ))"
-            git push
+            echo "Nothing changed."
+            exit 0
           fi
+          git commit -m "chore: update site data ($(date -u +%FT%TZ))"
+          for attempt in 1 2 3; do
+            git pull --rebase --quiet && git push && exit 0
+            sleep 10
+          done
+          exit 1
