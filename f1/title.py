@@ -87,6 +87,13 @@ def driver_scores(frame: pd.DataFrame, entries: pd.DataFrame) -> pd.Series:
     return pd.Series(np.mean(scores, axis=0, dtype=float), index=neutral.driver_id.to_numpy(), name="score")
 
 
+def preseason_record(table: pd.DataFrame) -> dict:
+    """How often the likeliest champion before a season started went on to win. `table` is what `backtest` returns."""
+    before = table[table.after == 0]
+    won = int(sum(r.favourites[0][0] == r.champion for r in before.itertuples()))
+    return {"seasons": sorted(int(s) for s in before.season.unique()), "titles": len(before), "favourite_won": won, "favourite_missed": len(before) - won}
+
+
 def verdict(chances: dict[str, float]) -> dict:
     """The favourite, or the top two when they are within CLOSE_MARGIN of each other."""
     top = sorted(chances, key=lambda name: (-chances[name], name))[:2]

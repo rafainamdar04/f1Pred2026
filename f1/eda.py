@@ -90,8 +90,8 @@ def qualifiers_on_podium(frame: pd.DataFrame) -> dict:
     low, high = table.average.idxmin(), table.average.idxmax()
     overlap = table.low.max() <= table.high.min()
     return chart("A", "How many of the top three qualifiers reach the podium",
-                 f"On average {hits.hits.mean():.1f} of the top three qualifiers finish on the podium, from {table.average[low]:.1f} in {low} "
-                 f"to {table.average[high]:.1f} in {high}. All three did in {int(table.all_three.sum())} of {len(hits)} races.",
+                 f"On average {hits.hits.mean():.2f} of the top three qualifiers finish on the podium, from {table.average[low]:.2f} in {low} "
+                 f"to {table.average[high]:.2f} in {high}. All three did in {int(table.all_three.sum())} of {len(hits)} races.",
                  "This is the score a model has to beat. "
                  + ("The seasons' margins overlap, so the differences between them could be chance, "
                     if overlap else "Seasons differ, ") + "and a model must be compared on the same races.",
