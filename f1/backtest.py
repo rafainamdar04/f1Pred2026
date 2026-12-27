@@ -68,7 +68,11 @@ def summarise(scores: pd.DataFrame) -> dict:
     tune = scores[scores.season < HELD_OUT_FROM]
     pack = lambda f: {m: {k: round(float(v), 3) for k, v in g[metrics].mean().items()}
                       for m, g in f.groupby("model")}
+    races = lambda f: int(f[["season", "round"]].drop_duplicates().shape[0])
+    years = lambda f: sorted(int(y) for y in f.season.unique())
     return {
-        "held_out_seasons": f"{HELD_OUT_FROM} onwards", "held_out_races": int(held[["season", "round"]].drop_duplicates().shape[0]),
-        "held_out": pack(held), "tuning_races": int(tune[["season", "round"]].drop_duplicates().shape[0]), "tuning": pack(tune),
+        "held_out_seasons": f"{HELD_OUT_FROM} onwards", "held_out_years": years(held), "held_out_races": races(held),
+        "held_out_quali_races": races(held[held.model == "qualifying"]), "held_out": pack(held),
+        "tuning_years": years(tune), "tuning_races": races(tune),
+        "tuning_quali_races": races(tune[tune.model == "qualifying"]), "tuning": pack(tune),
     }

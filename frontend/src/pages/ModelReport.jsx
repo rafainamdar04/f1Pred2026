@@ -170,6 +170,88 @@ function PublishedSeason() {
   );
 }
 
+/* ── Backtest against simple methods ── */
+const METRICS = [
+  { key: 'top3_hit', label: 'Top-3 overlap', fmt: v => `${(v * 100).toFixed(1)}%` },
+  { key: 'p1_hit', label: 'Winner correct', fmt: v => `${(v * 100).toFixed(1)}%` },
+  { key: 'ndcg', label: 'NDCG@10', fmt: v => v.toFixed(3) },
+  { key: 'mae', label: 'Mean position error', fmt: v => v.toFixed(2), lowerIsBetter: true },
+];
+
+const COMPARISONS = [
+  { title: 'Race, before qualifying', model: 'prequali', modelLabel: 'Model', baseline: 'form_baseline', baselineLabel: 'Recent points' },
+  { title: 'Race, after qualifying', model: 'postquali', modelLabel: 'Model', baseline: 'grid_baseline', baselineLabel: 'Starting grid' },
+  { title: 'Qualifying order', model: 'qualifying', modelLabel: 'Qualifying model', baseline: 'quali_form_baseline', baselineLabel: 'Recent qualifying form', first: 'Pole correct', quali: true },
+];
+
+function ComparisonTable({ comparison, scores }) {
+  const model = scores[comparison.model];
+  const baseline = scores[comparison.baseline];
+  if (!model || !baseline) return null;
+  const th = { fontSize: '8px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#888', padding: '10px 12px', fontWeight: 600, background: '#101010', borderBottom: '1px solid rgba(255,255,255,.055)' };
+  const td = { padding: '10px 12px', fontSize: '12px', color: '#888', borderBottom: '1px solid rgba(255,255,255,.025)' };
+  const num = { textAlign: 'right', fontFamily: "'DM Mono', monospace", whiteSpace: 'nowrap' };
+
+  return (
+    <div style={{ ...S.card, overflow: 'hidden' }}>
+      <div style={{ padding: '14px 12px', fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '16px', color: '#fff' }}>{comparison.title}</div>
+      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+        <thead>
+          <tr>
+            <th style={{ ...th, textAlign: 'left' }}>Metric</th>
+            <th style={{ ...th, textAlign: 'right' }}>{comparison.modelLabel}</th>
+            <th style={{ ...th, textAlign: 'right' }}>{comparison.baselineLabel}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {METRICS.map(({ key, label, fmt, lowerIsBetter }) => {
+            const diff = (model[key] - baseline[key]) * (lowerIsBetter ? -1 : 1);
+            return (
+              <tr key={key}>
+                <td style={td}>{key === 'p1_hit' && comparison.first ? comparison.first : label}</td>
+                <td style={{ ...td, ...num, color: diff > 0 ? '#34d058' : diff < 0 ? '#E10600' : '#dedede' }}>{fmt(model[key])}</td>
+                <td style={{ ...td, ...num, color: '#dedede' }}>{fmt(baseline[key])}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function BacktestComparison() {
+  const { data } = useApi('/api/backtest');
+  if (!data) return null;
+  const groups = [
+    { key: 'held_out', title: 'Held-out seasons', note: 'Not used to choose the model settings, so this is the fair test.' },
+    { key: 'tuning', title: 'Tuning seasons', note: 'Used to choose the model settings, so read these with more caution.' },
+  ].filter(g => data[`${g.key}_races`] > 0);
+
+  return (
+    <div style={{ margin: '52px 0 36px' }}>
+      <SectionHeader eyebrow="Backtest" title="Model vs Simple Methods" />
+      <div style={{ fontSize: '12px', lineHeight: 1.7, color: '#888', marginBottom: '24px', maxWidth: '720px' }}>
+        These are past races replayed in order, each predicted by a model trained only on earlier races. They were not published
+        before those races. Green means the model beat the simple method, red means it lost. Lower is better for position error, higher for the rest.
+      </div>
+      {groups.map(({ key, title, note }) => (
+        <div key={key} style={{ marginBottom: '28px' }}>
+          <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#888', marginBottom: '6px' }}>
+            {title}: {data[`${key}_years`].join(', ')} · {data[`${key}_races`]} races
+          </div>
+          <div style={{ fontSize: '11px', color: '#888', marginBottom: '14px' }}>
+            {note}{data[`${key}_quali_races`] !== data[`${key}_races`] && ` The qualifying table covers ${data[`${key}_quali_races`]} races.`}
+          </div>
+          <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' }}>
+            {COMPARISONS.map(c => <ComparisonTable key={c.title} comparison={c} scores={data[key]} />)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ── Main ── */
 export function ModelReport() {
   const { data: metrics, loading: metricsLoading } = useApi('/api/metrics');
@@ -227,6 +309,9 @@ export function ModelReport() {
 
         {/* Accuracy timeline */}
         <AccuracyTimeline rounds={rounds} />
+
+        {/* Backtest against simple methods */}
+        <BacktestComparison />
 
         {/* Last season, as published */}
         <PublishedSeason />

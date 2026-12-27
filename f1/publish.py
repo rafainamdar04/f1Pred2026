@@ -381,6 +381,7 @@ class Site:
         self.files: dict[str, str] = {}
         drivers, constructors = self.pages(scores)
         self.write("title-forecast", self.title_forecast(drivers, constructors))
+        self.write("backtest", backtest.summarise(scores))  # same numbers as docs/backtest.md
         upcoming = self.next_race()
         if upcoming:
             pre = self.stored(upcoming["round"], "prequali")

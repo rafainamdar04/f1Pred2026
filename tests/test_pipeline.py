@@ -67,6 +67,11 @@ def test_preseason_site(sandbox, tmp_path, scores):
     assert len(drivers) == 22 and all(d["points"] == 0 for d in drivers)
     assert read(out, "status")["rounds_completed"] == 0
     assert read(out, "metrics")["source"] == "backtest"
+    summary = read(out, "backtest")
+    assert summary == backtest.summarise(scores)
+    assert summary["held_out_years"] == [2025, 2026]
+    assert set(summary["held_out"]) == {"prequali", "form_baseline", "postquali", "grid_baseline",
+                                        "qualifying", "quali_form_baseline"}
     qualifying = read(out, "predictions/1/qualifying")
     assert len(qualifying["rows"]) == 22 and qualifying["actual"] is None
     forecast = read(out, "title-forecast")
