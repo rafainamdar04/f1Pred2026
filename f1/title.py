@@ -1,7 +1,7 @@
 """Championship forecast: simulate every remaining race many times.
 
-Each simulated race draws a finishing order from the pre-qualifying model's
-driver scores plus random noise. A per-season shock on every team and driver
+Each simulated race draws a finishing order from a form model's driver scores
+plus random noise. A per-season shock on every team and driver
 stands for form changing after today, which matters most early in the year.
 """
 from __future__ import annotations

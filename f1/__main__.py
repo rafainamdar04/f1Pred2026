@@ -3,10 +3,12 @@
 update: sync the calendar, download what is missing, check it, rebuild the site.
 Exit codes: 0 fine; 1 published, but results are overdue; 2 data failed a check,
 nothing published.
+backtest: check the podium model on past seasons, and rewrite docs/backtest.md and the README table.
 eda: rebuild only the exploratory charts' data (2021-2026). `update` does this too.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 from datetime import datetime, timezone
@@ -17,20 +19,26 @@ from f1 import backtest, checks, data, eda, model, publish, schedule, title
 README_MARKS = ("<!-- results:start -->", "<!-- results:end -->")
 
 
-def readme_results(summary: dict) -> str:
-    """The README's results table: held-out seasons only, from the same summary as docs/backtest.md."""
-    years = ", ".join(str(y) for y in summary["held_out_years"])
-    lines = [f"Backtest on held-out seasons ({years}, {summary['held_out_races']} races). These are past races replayed "
-             "in order, not predictions published at the time.", "",
-             "| Predicting | Method | Top-3 overlap | Winner / pole correct | NDCG@10 | Mean position error |",
-             "|---|---|---|---|---|---|"]
-    for stage, method, model_id in (("Race, before qualifying", "**Model**", "prequali"), ("", "Recent points", "form_baseline"),
-                                    ("Race, after qualifying", "**Model**", "postquali"), ("", "Qualifying order", "quali_order_baseline"),
-                                    ("", "Official grid, for reference", "grid_baseline"),
-                                    ("Qualifying", "**Model**", "qualifying"), ("", "Recent qualifying", "quali_form_baseline")):
-        m = summary["held_out"][model_id]
-        lines.append(f"| {stage} | {method} | {m['top3_hit']:.1%} | {m['p1_hit']:.1%} | {m['ndcg']:.3f} | {m['mae']:.2f} |")
-    return "\n".join(lines)
+def podium_table(summary: dict) -> list[str]:
+    """Model against qualifying position only, averaged over the past races."""
+    first, last = summary["seasons"][0], summary["seasons"][-1]
+    cell = lambda x, sign="": f"{x['value']:{sign}.2f} ({x['low']:{sign}.2f} to {x['high']:{sign}.2f})"
+    lines = [f"{summary['races']} races, {first} to {last}. Each was predicted by a model fitted only on earlier races. "
+             "These are not predictions published at the time. In brackets: 95% range from resampling races.", "",
+             "| Per race | Podium drivers correct, of 3 | Exact positions correct, of 3 | Log loss (lower is better) |",
+             "|---|---|---|---|"]
+    for key, label, sign in (("model", "**Podium model**", ""), ("baseline", "Qualifying position only", ""), ("difference", "Difference", "+")):
+        lines.append(f"| {label} | " + " | ".join(cell(summary[key][m], sign) for m in backtest.METRICS) + " |")
+    return lines
+
+
+def ablation_table(summary: dict) -> list[str]:
+    lines = ["| Input removed | Change in log loss (+ = worse) | Change in podium drivers correct |", "|---|---|---|"]
+    for row in summary["without"]:
+        loss, drivers = row["log_loss"], row["drivers"]
+        lines.append(f"| {row['label']} | {loss['value']:+.3f} ({loss['low']:+.3f} to {loss['high']:+.3f}) | "
+                     f"{drivers['value']:+.2f} ({drivers['low']:+.2f} to {drivers['high']:+.2f}) |")
+    return lines
 
 
 def update_readme(summary: dict) -> None:
@@ -39,40 +47,26 @@ def update_readme(summary: dict) -> None:
     start, end = README_MARKS
     if start in text and end in text:
         head, tail = text.split(start)[0], text.split(end)[1]
-        data.write_text(path, f"{head}{start}\n{readme_results(summary)}\n{end}{tail}")
+        data.write_text(path, f"{head}{start}\n{chr(10).join(podium_table(summary))}\n{end}{tail}")
 
 
-def report(scores=None) -> None:
+def report(summary: dict) -> None:
+    """docs/backtest.md and the README table."""
     results = data.load_results()
-    summary = backtest.summarise(backtest.walk_forward(results) if scores is None else scores)
-    lines = ["# Backtest", "",
-             "Each race is predicted by a model trained only on earlier races. Model settings were compared on "
-             "the tuning seasons only. After qualifying, the model and its baseline both use the qualifying order "
-             "(the official grid only where qualifying is missing). The official grid is a reference: it includes "
-             "penalties that are not known when a live prediction is made. Regenerate with `python -m f1 backtest`.", ""]
-    names = {"prequali": "Model, before qualifying", "form_baseline": "Baseline: recent points",
-             "postquali": "Model, after qualifying", "quali_order_baseline": "Baseline: qualifying order",
-             "grid_baseline": "Reference: official grid (with penalties)"}
-    for key, heading in (("held_out", f"Held out: {summary['held_out_seasons']} ({summary['held_out_races']} races)"),
-                       ("tuning", f"Tuning seasons ({summary['tuning_races']} races)")):
-        lines += [f"## {heading}", "", "| Method | Top-3 overlap | Winner correct | NDCG@10 | Mean position error |",
-                  "|---|---|---|---|---|"]
-        for model_id, label in names.items():
-            m = summary[key][model_id]
-            lines.append(f"| {label} | {m['top3_hit']:.1%} | {m['p1_hit']:.1%} | {m['ndcg']:.3f} | {m['mae']:.2f} |")
-        lines += ["", "Qualifying order (starting grid used where official qualifying is missing):", "",
-                  "| Method | Top-3 overlap | Pole correct | NDCG@10 | Mean position error |", "|---|---|---|---|---|"]
-        for model_id, label in (("qualifying", "Qualifying model"), ("quali_form_baseline", "Baseline: recent qualifying")):
-            m = summary[key][model_id]
-            lines.append(f"| {label} | {m['top3_hit']:.1%} | {m['p1_hit']:.1%} | {m['ndcg']:.3f} | {m['mae']:.2f} |")
-        lines.append("")
+    chosen = summary["settings_chosen_on"]
+    lines = ["# Background check", "", "Regenerate with `python -m f1 backtest`.", "", "## Podium model against qualifying position only", "",
+             *podium_table(summary), "",
+             "Log loss is the average of minus the logarithm of the chance given to the driver who finished 1st, 2nd and 3rd. "
+             f"The shape of the inputs and the penalty were compared on {chosen[0]} to {chosen[-1]}, so those seasons flatter both methods a little.", "",
+             "## What each input adds", "", "The model fitted again without one input, compared with the full model on the same races.", "",
+             *ablation_table(summary), ""]
     frame = model.build_features(results)
     complete = [y for y, n in results[results.session == "R"].groupby("season")["round"].nunique().items() if n >= 20 and y >= 2022]
     table = title.backtest(frame, title.SEASON_SHOCK, title.SHARPNESS, complete, results=results)
     lines += ["## Championship forecasts", "",
               "Chance given to the eventual champion at four points of each season, on official points "
-              "(Grand Prix plus sprint). The simulator was tuned on 2022-2024, so only later seasons are a fair test, "
-              "and one title a year is far too few to prove calibration. "
+              "(Grand Prix plus sprint). The simulator was tuned on 2022-2024, and all these seasons have been explored since, "
+              "so 2027 is the only untouched test. One title a year is far too few to prove calibration. "
               f"Driver scores are averaged over {len(title.SEEDS)} versions of the model. No favourite is named when the top two "
               f"are within {title.CLOSE_MARGIN * 100:.0f} percentage points.", "",
               "| Season | After race | Title | Champion | Chance given | Forecast favourite |", "|---|---|---|---|---|---|"]
@@ -146,9 +140,10 @@ def update(now: datetime | None = None) -> int:
             print(f"::error::{line}")
         _output(commit=False)
         return 2
-    scores = backtest.walk_forward(table)  # shared by the site and the report
-    publish.Site(now).build(scores, charts=eda.payload(table))
-    report(scores)
+    frame = eda.load_frame(table)  # 2021-2026, shared by the check and the charts
+    check = backtest.check(frame)
+    publish.Site(now).build(check, eda.payload(table, frame))
+    report(check)
     _record(table, now, confirmed)
     _output(commit=True)
     for line in overdue:
@@ -167,7 +162,9 @@ def main(command: str = "update") -> int:
     if command == "publish":
         publish.Site().build()
     if command == "backtest":
-        report()
+        check = backtest.check(eda.load_frame())
+        data.write_text(publish.OUT / "podium-check.json", json.dumps(check, ensure_ascii=False, allow_nan=False))
+        report(check)
     if command == "eda":
         eda.write()
     return 0

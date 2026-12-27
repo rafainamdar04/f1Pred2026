@@ -1,3 +1,4 @@
+import itertools
 import json
 import shutil
 from datetime import datetime, timedelta, timezone
@@ -6,15 +7,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from f1 import backtest, checks, data, due, eda, model, publish, schedule, title
+from f1 import backtest, checks, data, due, eda, model, podium, publish, schedule, title
 
 PRESEASON = datetime(2026, 12, 26, tzinfo=timezone.utc)
-
-
-@pytest.fixture(scope="module")
-def scores():
-    results = data.load_results()
-    return backtest.walk_forward(results[results.season >= 2025])
 
 
 @pytest.fixture(autouse=True)
@@ -45,7 +40,7 @@ def features_for(results, season, rnd):
     results = results[results.season >= season - 1]
     frame = model.add_expected_quali(model.build_features(results))
     rows = frame[(frame.season == season) & (frame["round"] == rnd)]
-    return rows.set_index("driver_id")[sorted({*model.PRE_FEATURES, *model.Q_FEATURES})].sort_index()
+    return rows.set_index("driver_id")[sorted({*model.BASE_FEATURES, *model.Q_FEATURES, "expected_quali"})].sort_index()
 
 
 def test_a_race_never_sees_its_own_or_later_results():
@@ -61,7 +56,23 @@ def test_a_race_never_sees_its_own_or_later_results():
     pd.testing.assert_frame_equal(before, features_for(changed, 2024, 10))
 
 
-def test_race_model_and_baseline_use_qualifying_order_not_the_official_grid():
+def test_a_podium_prediction_never_uses_its_own_or_later_results():
+    results = data.load_results()
+    results = results[results.season >= 2024]
+
+    def chances(table):
+        frame = model.build_features(table)
+        frame["quali_surprise"] = 0.0  # its own leakage test is above
+        race = frame[(frame.season == 2026) & (frame["round"] == 10)]
+        return podium.predict(podium.fit(model.before(frame, 2026, 10)), race).set_index("driver_id")[list(podium.PLACES)].sort_index()
+    changed = results.copy()
+    later = (changed.season == 2026) & (changed["round"] >= 10)
+    changed.loc[later, "finish"] = changed[later].groupby(["round", "session"]).finish.rank(ascending=False)
+    changed.loc[later, "points"] = 99
+    pd.testing.assert_frame_equal(chances(results), chances(changed))
+
+
+def test_podium_model_and_baseline_use_qualifying_order_not_the_official_grid():
     results = data.load_results()
     results = results[(results.season == 2026) & (results.session == "R") & (results["round"] <= 3)].copy()
     before = model.build_features(results)
@@ -71,8 +82,8 @@ def test_race_model_and_baseline_use_qualifying_order_not_the_official_grid():
     penalties = results.copy()
     penalties.loc[penalties.quali_pos.notna(), "grid"] = 22
     after = model.build_features(penalties)
-    assert "grid" not in model.POST_FEATURES
-    columns = sorted({*model.POST_FEATURES, "quali_position"} - {"expected_quali", "quali_surprise"})
+    assert "grid" not in podium.INPUTS and podium.BASELINE_INPUTS == ("quali_position",)
+    columns = sorted(set(podium.INPUTS) - {"quali_surprise"})
     pd.testing.assert_frame_equal(before[columns], after[columns])
 
 
@@ -83,46 +94,47 @@ def test_ties_are_not_broken_by_the_result():
     shuffled = model.build_features(results.sample(frac=1, random_state=1))
     columns = ["season", "round", "driver_id", *model.BASE_FEATURES]
     pd.testing.assert_frame_equal(frame[columns], shuffled[columns])
-    tied = frame[frame["round"] == 1].assign(form=0.0)
-    assert backtest.baseline_order(tied, "form", ascending=False) == sorted(tied.driver_id)
+    tied = frame[frame["round"] == 3].assign(quali_position=5.0)
+    simple = podium.fit(frame[frame["round"] < 3], podium.BASELINE_INPUTS)
+    assert podium.predict(simple, tied).driver_id.tolist() == sorted(tied.driver_id)
 
 
-def test_preseason_site(sandbox, tmp_path, scores):
+def test_preseason_site(sandbox, tmp_path):
     out = tmp_path / "api"
-    publish.Site(PRESEASON, out, tmp_path / "pred").build(scores)
+    publish.Site(PRESEASON, out, tmp_path / "pred").build({"model": 1})
     calendar = read(out, "calendar")
     assert calendar["season"] == 2027 and len(calendar["races"]) == 24
     assert sum(r["is_sprint"] for r in calendar["races"]) == 10
-    prediction = read(out, "predictions/next/prequali")
-    assert prediction["round"] == 1 and prediction["mode"] == "prequali" and len(prediction["rows"]) == 22
-    assert not (out / "predictions/next/postquali.json").exists()
+    prediction = read(out, "predictions/next/qualifying")
+    assert prediction["round"] == 1 and prediction["mode"] == "qualifying" and len(prediction["rows"]) == 22
+    assert {f.name for f in (out / "predictions/next").iterdir()} == {"qualifying.json"}  # no race prediction before qualifying
     drivers = read(out, "standings/drivers")["drivers"]
     assert len(drivers) == 22 and all(d["points"] == 0 for d in drivers)
     assert read(out, "status")["rounds_completed"] == 0
-    assert read(out, "metrics")["source"] == "backtest"
-    summary = read(out, "backtest")
-    assert summary == backtest.summarise(scores)
-    assert summary["held_out_years"] == [2025, 2026]
-    assert set(summary["held_out"]) == {"prequali", "form_baseline", "postquali", "quali_order_baseline",
-                                        "grid_baseline", "qualifying", "quali_form_baseline"}
+    score = read(out, "podium-score")
+    assert score["message"] == "Starts at Bahrain" and score["races"] == 0 and score["average"] is None
+    assert read(out, "podium-check") == {"model": 1}
     qualifying = read(out, "predictions/1/qualifying")
     assert len(qualifying["rows"]) == 22 and qualifying["actual"] is None
     forecast = read(out, "title-forecast")
     assert forecast["races_remaining"] == 24
     for board in ("drivers", "constructors"):
         assert sum(r["chance"] for r in forecast[board]) == pytest.approx(1, abs=0.01)
+    history = read(out, "title-history")["rounds"]
+    assert [r["round"] for r in history] == [0]
+    assert history[0]["drivers"] == {r["driver_id"]: r["chance"] for r in forecast["drivers"]}
     # a later run with no new data changes nothing, so the update job has nothing to commit
     stamp = read(out, "status")["last_pipeline_run"]
-    publish.Site(PRESEASON + timedelta(days=1), out, tmp_path / "pred").build(scores)
-    assert read(out, "status")["last_pipeline_run"] == stamp
+    publish.Site(PRESEASON + timedelta(days=1), out, tmp_path / "pred").build()
+    assert read(out, "status")["last_pipeline_run"] == stamp and read(out, "podium-check") == {"model": 1}
 
 
-def test_past_season_shows_only_what_was_published(sandbox, tmp_path, scores):
+def test_past_season_shows_only_what_was_published(sandbox, tmp_path):
     (sandbox / "archive").mkdir()
     shutil.copy(data.ROOT / "data_ref" / "archive" / "season_2026.json", sandbox / "archive")
     shutil.copytree(data.ROOT / "data_ref" / "predictions" / "2026", tmp_path / "pred" / "2026")
     out = tmp_path / "api"
-    publish.Site(PRESEASON, out, tmp_path / "pred").build(scores)
+    publish.Site(PRESEASON, out, tmp_path / "pred").build()
     assert read(out, "seasons") == {"current": 2027, "past": [2026]}
     races = read(out, "2026/calendar")["races"]
     assert len(races) == 23 and all(r["phase"] == "completed" for r in races)
@@ -132,16 +144,15 @@ def test_past_season_shows_only_what_was_published(sandbox, tmp_path, scores):
     assert not any(r["has_qualifying_prediction"] for r in races)
     assert not (out / "2026/predictions/next").exists() and not (out / "2026/title-forecast.json").exists()
     metrics = read(out, "2026/metrics")
-    assert metrics["source"] == "live" and [r["round"] for r in metrics["rounds"]] == [7, 8, 9, 10]
+    assert [r["round"] for r in metrics["rounds"]] == [7, 8, 9, 10]
     assert [a["round"] for a in read(out, "2026/predictions/accuracy")] == [7, 8, 9, 10, 11]
     assert read(out, "2026/standings/drivers")["drivers"][0]["driver_id"] == "antonelli"
     assert not (tmp_path / "pred" / "2026" / "round_01_prequali.json").exists()
 
 
-def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
+def test_predictions_freeze_and_live_scoring(sandbox, tmp_path):
     out, store = tmp_path / "api", tmp_path / "pred"
-    publish.Site(PRESEASON, out, store).build(scores)
-    first = read(out, "predictions/next/prequali")
+    publish.Site(PRESEASON, out, store).build()
     first_quali = read(out, "predictions/1/qualifying")
     season = data.load_season()
     race = season["races"][0]
@@ -150,9 +161,13 @@ def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
                    "constructor_id": d["constructor_id"], "position": i, "quali_gap": i / 10}
                   for i, d in enumerate(season["drivers"], 1)]).to_csv(sandbox / "qualifying.csv", index=False)
 
-    publish.Site(quali + timedelta(hours=2), out, store).build(scores)
-    assert read(out, "predictions/next/prequali") == first  # frozen once qualifying started
-    assert read(out, "predictions/next/postquali")["alpha"] > 0
+    publish.Site(quali + timedelta(hours=2), out, store).build()
+    prediction = read(out, "predictions/next/podium")
+    for table in (prediction["rows"], [row["baseline"] for row in prediction["rows"]]):
+        for place in podium.PLACES:
+            assert sum(row[place] for row in table) == pytest.approx(1, abs=1e-4)
+    assert prediction["model_podium"] == [row["driver_id"] for row in prediction["rows"][:3]]
+    assert prediction["baseline_podium"] == [d["driver_id"] for d in season["drivers"][:3]]  # the top three qualifiers
     checked = read(out, "predictions/1/qualifying")
     assert checked["rows"] == first_quali["rows"]
     assert len(checked["actual"]["rows"]) == 22 and checked["actual"]["mae"] >= 0
@@ -163,22 +178,24 @@ def test_predictions_freeze_and_live_scoring(sandbox, tmp_path, scores):
                           "grid": i, "finish": i, "points": 25 if i == 1 else 0, "status": "Finished",
                           "session": "R", "quali_gap": None} for i, d in enumerate(season["drivers"], 1)])
     pd.concat([data.load_results(), rows]).to_csv(sandbox / "results.csv", index=False)
-    publish.Site(quali + timedelta(days=3), out, store).build(scores)
-    assert read(out, "metrics")["source"] == "live"
+    publish.Site(quali + timedelta(days=3), out, store).build()
+    score = read(out, "podium-score")
+    assert score["message"] == "After 1 race" and score["missed"] == []
+    assert score["average"]["baseline"]["drivers"] == score["average"]["baseline"]["exact"] == 3  # everyone finished where they qualified
+    chances = [row["baseline"][place] for row, place in zip(sorted(prediction["rows"], key=lambda x: x["quali_position"]), podium.PLACES)]
+    assert score["average"]["baseline"]["log_loss"] == pytest.approx(-np.mean(np.log(chances)), abs=1e-3)
     assert read(out, "status")["rounds_completed"] == 1
     assert read(out, "predictions/1/accuracy")["has_prediction"]
-    assert read(out, "predictions/next/prequali")["round"] == 2
     assert read(out, "standings/drivers")["drivers"][0]["points"] == 25
     assert read(out, "predictions/2/qualifying")["round"] == 2  # the loop restarts for the next race
     assert read(out, "title-forecast")["races_remaining"] == 23
 
 
-def test_no_prediction_is_created_after_the_fact(sandbox, tmp_path, scores):
+def test_no_prediction_is_created_after_the_fact(sandbox, tmp_path):
     out = tmp_path / "api"
     after_quali = datetime.fromisoformat(data.load_season()["races"][0]["quali_start_utc"]) + timedelta(hours=1)
-    publish.Site(after_quali, out, tmp_path / "pred").build(scores)
-    assert not (out / "predictions/next/prequali.json").exists()
-    assert not (out / "predictions/next/postquali.json").exists()
+    publish.Site(after_quali, out, tmp_path / "pred").build()
+    assert not (out / "predictions/next").exists() and not list((tmp_path / "pred").rglob("round_01_*"))
 
 
 def test_stale_results_are_reported(sandbox, tmp_path):
@@ -338,29 +355,29 @@ def test_hourly_check_knows_when_there_is_work():
     assert due.FIRST_SEASON == data.FIRST_SEASON and due.CALENDAR_EVERY == schedule.CHECK_EVERY
     verified = {"seasons": {str(y): {"status": "verified"} for y in range(2021, 2027)},
                 "calendar_checked_at": "2026-12-26T00:00:00+00:00", "current": {"season": 2027, "rounds": {}}}
-    stored = {"round_01_prequali.json", "round_01_qualifying.json"}
+    stored = {"round_01_qualifying.json"}
     assert due.reasons(PRESEASON, season, verified, stored) == []
-    assert due.reasons(PRESEASON, season, verified, set()) == ["round 1 pre-qualifying prediction to make"]
+    assert due.reasons(PRESEASON, season, verified, set()) == ["round 1 qualifying prediction to make"]
     assert "2021 is not downloaded and verified yet" in due.reasons(PRESEASON, season, {}, stored)
     race = datetime.fromisoformat(season["races"][0]["race_start_utc"])
     late = due.reasons(race + timedelta(hours=3), season, verified, stored)
     assert "round 1 race result not in yet" in late and "round 1 sprint result not in yet" in late
 
 
-def test_sprint_weekend_timeline(sandbox, tmp_path, scores):
+def test_sprint_weekend_timeline(sandbox, tmp_path):
     """Bahrain is a sprint weekend: freeze at sprint qualifying, stay on the race until its result is in."""
     out, store = tmp_path / "api", tmp_path / "pred"
     season = data.load_season()
     race = season["races"][0]
     sprint_quali = datetime.fromisoformat(race["sprint_quali_start_utc"])
     start = datetime.fromisoformat(race["race_start_utc"])
-    publish.Site(sprint_quali + timedelta(hours=1), out, store).build(scores)
-    assert not (store / "2027" / "round_01_prequali.json").exists()  # too late: sprint qualifying has begun
+    publish.Site(sprint_quali + timedelta(hours=1), out, store).build()
+    assert not (store / "2027" / "round_01_qualifying.json").exists()  # too late: sprint qualifying has begun
 
     pd.DataFrame([{"season": 2027, "round": 1, "driver_id": d["driver_id"], "driver_name": d["driver_name"],
                    "constructor_id": d["constructor_id"], "position": i, "quali_gap": i / 10}
                   for i, d in enumerate(season["drivers"], 1)]).to_csv(sandbox / "qualifying.csv", index=False)
-    publish.Site(start + timedelta(minutes=30), out, store).build(scores)  # race running, no result yet
+    publish.Site(start + timedelta(minutes=30), out, store).build()  # race running, no result yet
     assert read(out, "status")["rounds_completed"] == 0
     assert not list((store / "2027").glob("round_02_*"))  # no prediction for round 2 without round 1's result
     assert read(out, "calendar")["races"][0]["phase"] != "completed"
@@ -371,9 +388,11 @@ def test_sprint_weekend_timeline(sandbox, tmp_path, scores):
                           "grid": i, "finish": i, "points": 25 if i == 1 else 0, "status": "Finished",
                           "session": s, "quali_gap": None} for s in ("S", "R") for i, d in enumerate(season["drivers"], 1)])
     pd.concat([data.load_results(), rows]).to_csv(sandbox / "results.csv", index=False)
-    publish.Site(start + timedelta(hours=3), out, store).build(scores)  # result in, same evening
+    publish.Site(start + timedelta(hours=3), out, store).build()  # result in, same evening
     assert read(out, "calendar")["races"][0]["phase"] == "completed"
-    assert read(out, "predictions/next/prequali")["round"] == 2
+    assert read(out, "predictions/next/qualifying")["round"] == 2
+    score = read(out, "podium-score")
+    assert score["races"] == 0 and score["missed"] == [1]  # qualifying arrived after the start: nothing is made up
     assert read(out, "standings/drivers")["drivers"][0]["points"] == 50  # race plus sprint
 
 
@@ -407,38 +426,100 @@ def test_no_favourite_is_named_when_the_top_two_are_close():
     assert title.verdict({"a": 0.4001, "b": 0.30}) == {"too_close": False, "leaders": ["a"]}
 
 
+def test_place_chances_match_every_possible_podium():
+    strengths = np.array([1.2, 0.4, 0.4, -0.3, -2.0])
+    weight = np.exp(strengths)
+    expected = np.zeros((5, 3))
+    for trio in itertools.permutations(range(5), 3):
+        p, left = 1.0, weight.sum()
+        for driver in trio:
+            p, left = p * weight[driver] / left, left - weight[driver]
+        for place, driver in enumerate(trio):
+            expected[driver, place] += p
+    assert np.allclose(podium.place_chances(strengths), expected)
+    lopsided = podium.place_chances(np.array([40.0, 0, 0, -1] + [-3.0] * 18))
+    assert np.allclose(lopsided.sum(axis=0), 1) and (lopsided >= 0).all()
+
+
+def test_podium_model_learns_and_handles_new_drivers_and_teams():
+    results = data.load_results()
+    frame = model.build_features(results[results.season >= 2025])
+    frame["quali_surprise"] = np.nan  # an input without any data must not break the fit
+    past = model.before(frame, 2026, 12)
+    fitted = podium.fit(past)
+    weights = dict(zip(fitted.inputs, fitted.weights))
+    assert weights["quali_position"] < 0 < weights["driver_points_form"]  # qualifying further back hurts, form helps
+    assert fitted.races == past[["season", "round"]].drop_duplicates().shape[0]
+    # new drivers in a new team, with no qualifying time either
+    field = frame[(frame.season == 2026) & (frame["round"] == 12)].copy()
+    new = field.index[-2:]
+    field.loc[new, "driver_id"] = ["new_driver_1", "new_driver_2"]
+    field.loc[new, "constructor_id"] = "new_team"
+    field.loc[new, ["driver_points_form", "team_points_form", "quali_gap"]] = np.nan
+    ranked = podium.predict(fitted, field)
+    chances = ranked[list(podium.PLACES)].to_numpy()
+    assert len(ranked) == len(field) and np.isfinite(chances).all() and (chances > 0).all()
+    assert np.allclose(chances.sum(axis=0), 1)
+
+
+def test_podium_scoring():
+    chances = {d: {"first": p, "second": p, "third": p} for d, p in (("a", 0.5), ("b", 0.25), ("c", 0.25))}
+    s = podium.score(["a", "c", "x"], chances, ["a", "b", "c"])
+    assert (s["drivers"], s["exact"]) == (2, 1)
+    assert s["log_loss"] == pytest.approx(-(np.log(0.5) + 2 * np.log(0.25)) / 3)
+    assert np.isfinite(podium.score(["a", "b", "c"], chances, ["a", "b", "stand_in"])["log_loss"])
+
+
+def test_background_check_reports_averages_only(monkeypatch):
+    results = data.load_results()
+    results = results[(results.season == 2025) | ((results.season == 2026) & (results["round"] <= 4))]
+    frame = model.build_features(results)
+    frame["quali_surprise"] = 0.0
+    monkeypatch.setattr(backtest, "SEASONS", range(2026, 2027))
+    summary = backtest.check(frame)
+    assert summary["races"] == 4 and [w["input"] for w in summary["without"]] == list(podium.INPUTS)
+    for m in backtest.METRICS:
+        assert summary["difference"][m]["value"] == pytest.approx(summary["model"][m]["value"] - summary["baseline"][m]["value"], abs=2e-4)
+        assert summary["model"][m]["low"] <= summary["model"][m]["value"] <= summary["model"][m]["high"]
+    text = json.dumps(summary)
+    assert not any(d in text for d in frame.driver_id.unique()) and '"round"' not in text
+
+
 def test_rehearsal_of_the_first_three_rounds_of_2027(sandbox, tmp_path, monkeypatch):
-    """Invented results for 2027 rounds 1-3: what each model trains on, and that frozen files stay frozen."""
-    store = tmp_path / "pred"
+    """Invented results for 2027 rounds 1-3: what each model trains on, what is saved, and that saved files stay as they were."""
+    store, out = tmp_path / "pred", tmp_path / "api"
     season = data.load_season()
     rng = np.random.default_rng(2027)
     past_races = set(data.load_results().query("session == 'R'")[["season", "round"]].itertuples(index=False, name=None))
     assert {s for s, _ in past_races} == {2021, 2022, 2023, 2024, 2025, 2026}
+    races_in = lambda frame: set(frame[["season", "round"]].itertuples(index=False, name=None))
 
-    trained, boosters, real_train = [], {}, model.train
+    trained, boosters, real_train, real_fit = [], {}, model.train, podium.fit
 
-    def spy(frame, features, objective=model.OBJECTIVE, target="finish"):
+    def spy_train(frame, features, objective=model.OBJECTIVE, target="finish", seed=7):
         rows = frame.dropna(subset=[target])
-        races = set(rows[["season", "round"]].itertuples(index=False, name=None))
-        trained.append((target, tuple(features), races))
-        # stage 1 repeats the same old races every time, so identical training data is only fitted once
+        trained.append(("title" if target == "finish" else "qualifying", races_in(rows)))
+        # the expected qualifying positions repeat the same old races every time, so identical data is only fitted once
         content = pd.util.hash_pandas_object(rows[[*features, target, "season", "round"]], index=False).to_numpy().tobytes()
-        key = (target, tuple(features), objective, content)
+        key = (target, tuple(features), objective, seed, content)
         if key not in boosters:
-            boosters[key] = real_train(frame, features, objective, target)
+            boosters[key] = real_train(frame, features, objective, target, seed)
         return boosters[key]
-    monkeypatch.setattr(model, "train", spy)
 
-    def predict(now):
-        """One pipeline run. Returns the races each published model was trained on."""
+    def spy_fit(past, inputs=tuple(podium.INPUTS), penalty=podium.PENALTY):
+        trained.append(("podium" if len(inputs) > 1 else "baseline", races_in(past[past.finish.notna()])))
+        return real_fit(past, inputs, penalty)
+    monkeypatch.setattr(model, "train", spy_train)
+    monkeypatch.setattr(podium, "fit", spy_fit)
+
+    def run(now):
+        """One pipeline run. Returns the races each forecast was trained on."""
         trained.clear()
-        publish.Site(now, tmp_path / "api", store).make_predictions()
-        # stage 1 is also fitted once per past race; the published qualifying forecast is the largest of those
-        out = {}
-        for target, features, races in trained:
-            name = {tuple(model.PRE_FEATURES): "prequali", tuple(model.POST_FEATURES): "postquali"}.get(features, "qualifying")
-            out[name] = max(out.get(name, set()), races, key=len)
-        return out
+        publish.Site(now, out, store).build()
+        used = {}
+        for name, races in trained:  # qualifying is also fitted once per past race; the forecast itself uses the most races
+            used[name] = max(used.get(name, set()), races, key=len)
+        return used
 
     def files():
         return {f.name: f.read_bytes() for f in (store / "2027").glob("*.json")}
@@ -453,55 +534,95 @@ def test_rehearsal_of_the_first_three_rounds_of_2027(sandbox, tmp_path, monkeypa
 
     def add_result(race, order, qualified):
         slots = {d["driver_id"]: i for i, d in enumerate(qualified, 1)}
+        sessions = [("R", model.RACE_POINTS)] + ([("S", model.SPRINT_POINTS)] if race["is_sprint"] else [])
         rows = pd.DataFrame([{"season": 2027, "round": race["round"], "race_name": race["name"], "circuit_id": race["circuit_id"],
                               "driver_id": d["driver_id"], "driver_name": d["driver_name"], "constructor_id": d["constructor_id"],
                               "constructor_name": d["constructor_name"], "grid": slots[d["driver_id"]], "finish": i,
-                              "points": model.form_points(i), "status": "Finished", "session": "R",
+                              "points": float(points[i - 1]) if i <= len(points) else 0.0, "status": "Finished", "session": session,
                               "quali_gap": (slots[d["driver_id"]] - 1) / 10, "quali_pos": slots[d["driver_id"]]}
-                             for i, d in enumerate(order, 1)])
+                             for session, points in sessions for i, d in enumerate(order, 1)])
         pd.concat([data.load_results(), rows]).to_csv(sandbox / "results.csv", index=False)
 
-    frozen = {}
+    shuffled = lambda: [season["drivers"][i] for i in rng.permutation(len(season["drivers"]))]
+    frozen, title_file = {}, lambda n: f"round_{n:02d}_title.json"
     for race in season["races"][:3]:
         n = race["round"]
         allowed = past_races | {(2027, r) for r in range(1, n)}  # everything before this race, and nothing else
         freeze, start = due.freeze_time(race), datetime.fromisoformat(race["race_start_utc"])
         qualifying = datetime.fromisoformat(race["quali_start_utc"])
 
-        used = predict(freeze - timedelta(hours=1))
-        assert used["prequali"] == allowed and used["qualifying"] == allowed
-        assert all(races <= allowed for _, _, races in trained)
-        before_weekend = {f"round_{n:02d}_qualifying.json", f"round_{n:02d}_prequali.json"}
-        assert set(files()) == set(frozen) | before_weekend
+        # before the weekend: the qualifying forecast, and the title chances after the round before
+        used = run(freeze - timedelta(hours=1))
+        assert used["qualifying"] == used["title"] == allowed and "podium" not in used
+        assert all(races <= allowed for _, races in trained)
+        assert set(files()) == set(frozen) | {f"round_{n:02d}_qualifying.json", title_file(n - 1)}
+        assert {name: files()[name] for name in frozen} == frozen
 
-        qualified = [season["drivers"][i] for i in rng.permutation(len(season["drivers"]))]
-        frozen = files()
+        # after qualifying: the podium
+        qualified, frozen = shuffled(), files()
         add_qualifying(race, qualified)
-        used = predict(qualifying + timedelta(hours=2))
-        assert used["postquali"] == allowed
-        assert all(races <= allowed for _, _, races in trained)
+        used = run(qualifying + timedelta(hours=2))
+        assert used["podium"] == used["baseline"] == allowed
+        assert all(races <= allowed for _, races in trained)
         now = files()
-        assert set(now) == set(frozen) | {f"round_{n:02d}_postquali.json"}
+        assert set(now) == set(frozen) | {f"round_{n:02d}_podium.json"}
         assert {name: now[name] for name in frozen} == frozen  # qualifying results changed nothing published before
+        saved = json.loads(now[f"round_{n:02d}_podium.json"])
+        assert saved["trained_on"]["races"] == len(allowed)
+        assert saved["settings"] == {"inputs": list(podium.INPUTS), "baseline_inputs": ["quali_position"], "penalty": podium.PENALTY}
+        for place in podium.PLACES:
+            assert sum(row[place] for row in saved["rows"]) == pytest.approx(1, abs=1e-4)
+        assert saved["baseline_podium"] == [d["driver_id"] for d in qualified[:3]]
 
-        frozen = now
         # once the race is under way, late corrections to this qualifying and to the last results change nothing
-        stored = (sandbox / "results.csv").read_bytes()
+        frozen = now
+        kept = (sandbox / "results.csv").read_bytes()
         table = data.load_results()
         recent = table.season == table.season.max()
         table.loc[recent, "finish"] = 23 - table.loc[recent, "finish"]
         table.to_csv(sandbox / "results.csv", index=False)
         add_qualifying(race, qualified[::-1])
-        predict(start + timedelta(minutes=5))
+        run(start + timedelta(minutes=5))
         assert files() == frozen
-        (sandbox / "results.csv").write_bytes(stored)
+        (sandbox / "results.csv").write_bytes(kept)
         add_qualifying(race, qualified)
-        add_result(race, [season["drivers"][i] for i in rng.permutation(len(season["drivers"]))], qualified)
 
-    # the last results are in: the pipeline moves on to round 4 and leaves rounds 1-3 as published
-    predict(start + timedelta(hours=6))
-    assert {name: content for name, content in files().items() if name in frozen} == frozen
-    assert len(frozen) == 9
+        # the result comes in: scored against the frozen podiums, title chances saved for this round
+        order = shuffled()
+        add_result(race, order, qualified)
+        used = run(start + timedelta(hours=6))
+        assert used["title"] == allowed | {(2027, n)}  # retrained with this race
+        now = files()
+        assert {name: now[name] for name in frozen} == frozen
+        assert title_file(n) in now
+        score = read(out, "podium-score")
+        assert score["races"] == n and score["missed"] == []
+        actual = [d["driver_id"] for d in order[:3]]
+        assert score["rounds"][-1]["actual"] == actual
+        assert score["rounds"][-1]["model"]["drivers"] == len(set(saved["model_podium"]) & set(actual))
+        history = read(out, "title-history")["rounds"]
+        assert [r["round"] for r in history] == list(range(n + 1))
+        points = {r["driver_id"]: r["points"] for r in json.loads(now[title_file(n)])["drivers"]}
+        assert sum(points.values()) == data.load_results().query("season == 2027").points.sum()
+        frozen = now
+    assert len([name for name in frozen if name.endswith("_podium.json")]) == 3
+
+
+def test_a_finished_sprint_is_not_simulated_again(sandbox, tmp_path, monkeypatch):
+    season = data.load_season()
+    race = season["races"][0]
+    assert race["is_sprint"]
+    seen = []
+    real = title.simulate
+    monkeypatch.setattr(title, "simulate", lambda points, strength, teams, sprints, **k: seen.append(sprints) or real(points, strength, teams, sprints, n=50, **k))
+    rows = pd.DataFrame([{"season": 2027, "round": 1, "race_name": race["name"], "circuit_id": race["circuit_id"], "driver_id": d["driver_id"],
+                          "driver_name": d["driver_name"], "constructor_id": d["constructor_id"], "constructor_name": d["constructor_name"],
+                          "grid": i, "finish": i, "points": 0, "status": "Finished", "session": "S"} for i, d in enumerate(season["drivers"], 1)])
+    for extra in ([], [rows]):
+        pd.concat([data.load_results(), *extra]).to_csv(sandbox / "results.csv", index=False)
+        site = publish.Site(PRESEASON, tmp_path / "api", tmp_path / "pred")
+        site.title_forecast(*site.standings())
+    assert seen[0][0] is True and seen[1][0] is False and seen[0][1:] == seen[1][1:]
 
 
 def test_eda_chart_data():
@@ -537,15 +658,15 @@ def test_eda_chart_data():
     assert charts["title_chances"]["live"] == "title-forecast" and "data" not in charts["title_chances"]
 
 
-def test_publishing_keeps_the_eda_charts(sandbox, tmp_path, scores):
+def test_publishing_keeps_the_eda_charts(sandbox, tmp_path):
     out = tmp_path / "api"
     out.mkdir()
     (out / "eda.json").write_text('{"kept": 1}', encoding="utf-8")
     site = publish.Site(PRESEASON, out, tmp_path / "pred")
     site.make_predictions = lambda: None
-    site.build(scores)
+    site.build()
     assert read(out, "eda") == {"kept": 1}
-    site.build(scores, charts={"new": 2})  # what the update job does
+    site.build(charts={"new": 2})  # what the update job does
     assert read(out, "eda") == {"new": 2}
     assert read(out, "title-forecast")["season"] == 2027
 

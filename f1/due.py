@@ -64,11 +64,11 @@ def reasons(now: datetime, season: dict, manifest: dict, stored: set[str]) -> li
     race = current_race(races, finished, now)
     if race:
         n = race["round"]
-        if now < freeze_time(race) and f"round_{n:02d}_prequali.json" not in stored:
-            out.append(f"round {n} pre-qualifying prediction to make")
+        if now < freeze_time(race) and f"round_{n:02d}_qualifying.json" not in stored:
+            out.append(f"round {n} qualifying prediction to make")
         if have.get(str(n), {}).get("Q") and now < _time(race["race_start_utc"]) \
-                and f"round_{n:02d}_postquali.json" not in stored:
-            out.append(f"round {n} post-qualifying prediction to make")
+                and f"round_{n:02d}_podium.json" not in stored:
+            out.append(f"round {n} podium prediction to make")
     return out
 
 

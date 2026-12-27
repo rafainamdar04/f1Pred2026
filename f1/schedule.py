@@ -109,7 +109,8 @@ def _renumber_store(store: Path, renumber: dict[int, int], cancelled: list[int])
         payload = json.loads(temp.read_text(encoding="utf-8"))
         payload["round"] = rnd
         for row in payload.get("rows", []):
-            row["round"] = rnd
+            if "round" in row:
+                row["round"] = rnd
         data.write_text(store / f"round_{rnd:02d}_{mode}.json", json.dumps(payload, indent=1, ensure_ascii=False))
         temp.unlink()
 

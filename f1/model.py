@@ -1,10 +1,10 @@
-"""Leak-free features and the ranking model.
+"""Leak-free features, and the ranking model behind the qualifying and title forecasts.
 
 Every feature for race (season, round) is computed only from races that happened
 before it, across season boundaries, so round 1 of a new season can be predicted.
 
-The chain: predict qualifying -> predict the race from the expected grid -> once
-qualifying has happened, measure the surprise and predict the race again.
+The chain: predict qualifying -> once it has happened, measure the surprise -> predict
+the podium (f1/podium.py).
 """
 from __future__ import annotations
 
@@ -17,12 +17,9 @@ import xgboost as xgb
 BASE_FEATURES = ["driver_form", "driver_points_form", "team_form", "team_points_form",
                  "circuit_affinity", "quali_form", "experience"]
 QUALI_FEATURES = ["quali_position", "quali_gap"]
-# stage 1: predicts the qualifying order
+# predicts the qualifying order
 Q_FEATURES = ["driver_quali_form", "team_quali_form", "circuit_quali_affinity", "quali_form",
               "driver_points_form", "team_points_form", "experience"]
-# stage 2: race order from the predicted grid; stage 3: race order from the real one
-PRE_FEATURES = BASE_FEATURES + ["expected_quali"]
-POST_FEATURES = PRE_FEATURES + QUALI_FEATURES + ["quali_surprise"]
 PARAMS = {"max_depth": 3, "eta": 0.05, "subsample": 0.9, "lambda": 2.0, "min_child_weight": 3,
           "seed": 7, "nthread": 2}
 ROUNDS = 150
@@ -61,7 +58,7 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
     `upcoming` needs season, round, circuit_id, driver_id, constructor_id and may
     carry quali_pos and quali_gap (after qualifying). It must be later than all results.
 
-    The race models see `quali_position`, never the official grid: penalties are only
+    The podium model sees `quali_position`, never the official grid: penalties are only
     applied to the grid later, so a live prediction could not know them.
     """
     races = results[results.session == "R"]
@@ -128,10 +125,10 @@ def before(frame: pd.DataFrame, season: int, rnd: int) -> pd.DataFrame:
 
 
 def add_expected_quali(frame: pd.DataFrame) -> pd.DataFrame:
-    """Stage 1 for every race: the qualifying order predicted from earlier races only.
+    """For every race, the qualifying order predicted from earlier races only.
 
     `quali_surprise` = predicted minus actual position (positive = qualified better
-    than expected). Because each prediction is out of sample, stage 2 can train on it.
+    than expected). Because each prediction is out of sample, the podium model can train on it.
     """
     frame = frame.copy()
     frame["expected_quali"] = np.nan
@@ -176,10 +173,3 @@ def predict(booster: xgb.Booster, rows: pd.DataFrame, features: list[str]) -> pd
         for c in contributions
     ]
     return out.sort_values("score", ascending=False, kind="stable").reset_index(drop=True)
-
-
-def quali_weight(booster: xgb.Booster) -> float:
-    """Share of the model's total split gain that comes from qualifying features."""
-    gain = booster.get_score(importance_type="total_gain")
-    total = sum(gain.values())
-    return round(sum(gain.get(f, 0.0) for f in QUALI_FEATURES + ["quali_surprise"]) / total, 3) if total else 0.0

@@ -277,10 +277,11 @@ def build(frame: pd.DataFrame, results: pd.DataFrame) -> dict:
         "leader_wins": leader_wins(results), "title_chances": title_chances()}}
 
 
-def payload(results: pd.DataFrame | None = None) -> dict:
+def payload(results: pd.DataFrame | None = None, frame: pd.DataFrame | None = None) -> dict:
+    """`frame` = load_frame(results), if the caller already has it."""
     results = data.load_results() if results is None else results
     results = results[results.season.isin(SEASONS)]
-    return build(load_frame(results), results)
+    return build(load_frame(results) if frame is None else frame, results)
 
 
 def write(path: Path = OUT) -> None:
