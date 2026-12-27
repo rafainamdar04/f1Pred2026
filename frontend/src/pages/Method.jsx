@@ -123,11 +123,12 @@ export function Method() {
           <p>
             The rest of the season is simulated {forecast ? forecast.simulations.toLocaleString('en-GB') : 'thousands of'} times, starting from the current points.
             Each remaining race and sprint gets a random finishing order in which stronger drivers are more likely to be ahead.
-            Strength comes from a version of the model that ignores the circuit and qualifying.
+            Strength comes from a version of the model that ignores the circuit and qualifying{forecast?.model_versions ? `, averaged over ${forecast.model_versions} random versions so that one lucky or unlucky fit does not decide the favourite` : ''}.
           </p>
           <p>
             Every simulated season also gives each team and driver a random shift in form, because the order today may not last.
             The title chance is the share of simulated seasons a driver or team wins.
+            {forecast?.close_margin ? ` When the top two are within ${Math.round(forecast.close_margin * 100)} percentage points, the forecast is marked too close to call.` : ''}
           </p>
         </Section>
 

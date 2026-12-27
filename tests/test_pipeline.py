@@ -17,6 +17,13 @@ def scores():
     return backtest.walk_forward(results[results.season >= 2025])
 
 
+@pytest.fixture(autouse=True)
+def fewer_title_models(monkeypatch, request):
+    """Two model versions keep the site tests quick. Tests marked `all_seeds` use the real number."""
+    if "all_seeds" not in request.keywords:
+        monkeypatch.setattr(title, "SEEDS", range(1, 3))
+
+
 @pytest.fixture
 def sandbox(tmp_path, monkeypatch):
     """A copy of the data folder without any stored predictions or downloads."""
@@ -379,6 +386,25 @@ def test_title_simulation_respects_points_already_won():
     # one Grand Prix plus one sprint hands out a fixed number of points
     total = title.simulate(np.zeros(12), np.zeros(12), np.array(["a", "b"] * 6), [True], n=50)
     assert total["drivers"]["expected"].sum() == pytest.approx(101 + 36)
+
+
+@pytest.mark.all_seeds
+def test_title_forecast_does_not_depend_on_row_order(sandbox, tmp_path):
+    assert len(title.SEEDS) == 20
+    site = publish.Site(PRESEASON, tmp_path / "api", tmp_path / "pred")
+    drivers, constructors = site.standings()
+    forecast = site.title_forecast(drivers, constructors)
+    # same data in another order: results file, driver list and constructor list
+    last = site.results[site.results.session == "R"].iloc[[-1]]
+    mixed = site.results.drop(last.index).sample(frac=1, random_state=3)
+    site.results = pd.concat([mixed, last])  # the last row only names the latest race
+    assert site.title_forecast(drivers[::-1], constructors[::-1]) == forecast
+
+
+def test_no_favourite_is_named_when_the_top_two_are_close():
+    assert title.verdict({"a": 0.39, "b": 0.31, "c": 0.3}) == {"too_close": True, "leaders": ["a", "b"]}
+    assert title.verdict({"a": 0.30, "b": 0.40}) == {"too_close": True, "leaders": ["b", "a"]}  # exactly 10 points
+    assert title.verdict({"a": 0.4001, "b": 0.30}) == {"too_close": False, "leaders": ["a"]}
 
 
 def test_rehearsal_of_the_first_three_rounds_of_2027(sandbox, tmp_path, monkeypatch):

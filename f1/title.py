@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import xgboost as xgb
 
 from f1 import model
 
@@ -15,6 +16,8 @@ RACE_POINTS, SPRINT_POINTS = model.RACE_POINTS, model.SPRINT_POINTS
 SHARPNESS = 0.6    # weight of model score against race-day noise, fitted on 2022-2024
 SEASON_SHOCK = 0.5  # size of the season-long shock, chosen on 2022-2024
 SIMULATIONS = 20000
+SEEDS = range(1, 21)  # driver scores are averaged over this many versions of the model
+CLOSE_MARGIN = 0.10   # title chances this near each other are too close to name a favourite
 
 
 def strengths(scores: np.ndarray) -> np.ndarray:
@@ -72,12 +75,23 @@ def simulate(points: np.ndarray, strength: np.ndarray, teams: np.ndarray, sprint
 
 
 def driver_scores(frame: pd.DataFrame, entries: pd.DataFrame) -> pd.Series:
-    """Scores for a neutral circuit: no track history, no expected grid."""
+    """Scores for a neutral circuit: no track history, no expected grid.
+
+    One model's scores shift a little with its random seed, enough to swap two close
+    title contenders, so the scores are averaged over SEEDS.
+    """
     features = model.BASE_FEATURES
-    booster = model.train(frame, features)
-    neutral = entries.assign(circuit_affinity=np.nan)
-    ranked = model.predict(booster, neutral, features)
-    return ranked.set_index("driver_id").score
+    neutral = entries.assign(circuit_affinity=np.nan).sort_values("driver_id")
+    matrix = xgb.DMatrix(neutral[features])
+    scores = [model.train(frame, features, seed=seed).predict(matrix) for seed in SEEDS]
+    return pd.Series(np.mean(scores, axis=0, dtype=float), index=neutral.driver_id.to_numpy(), name="score")
+
+
+def verdict(chances: dict[str, float]) -> dict:
+    """The favourite, or the top two when they are within CLOSE_MARGIN of each other."""
+    top = sorted(chances, key=lambda name: (-chances[name], name))[:2]
+    close = len(top) == 2 and round(chances[top[0]] - chances[top[1]], 4) <= CLOSE_MARGIN
+    return {"too_close": close, "leaders": top if close else top[:1]}
 
 
 def backtest(frame: pd.DataFrame, shock: float, sharpness: float, seasons: list[int],
@@ -113,6 +127,6 @@ def backtest(frame: pd.DataFrame, shock: float, sharpness: float, seasons: list[
                 current = so_far.groupby(f"{kind}_id").points.sum()
                 rows.append({"season": season, "after": len(done), "of": len(rounds), "title": kind,
                              "champion": champion, "chance_given": round(float(chance.get(champion, 0)), 3),
-                             "favourite": max(chance, key=chance.get), "favourite_chance": round(max(chance.values()), 3),
+                             "favourites": [(name, round(float(chance[name]), 3)) for name in verdict(chance)["leaders"]],
                              "leader": current.idxmax() if len(current) else None})
     return pd.DataFrame(rows)

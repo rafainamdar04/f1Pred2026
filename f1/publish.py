@@ -153,7 +153,7 @@ class Site:
     # ── championship ────────────────────────────────────────────────────────
     def title_forecast(self, drivers: list[dict], constructors: list[dict]) -> dict:
         remaining = [r for r in self.races if r["round"] not in self.done]
-        entries = pd.DataFrame(drivers)
+        entries = pd.DataFrame(drivers).sort_values("driver_id", ignore_index=True)  # the draw must not depend on the standings order
         race = {"round": remaining[0]["round"] if remaining else 99, "circuit_id": ""}
         field = entries.assign(season=self.year, round=race["round"], circuit_id="", session="R", grid=np.nan,
                                finish=np.nan, points=np.nan, quali_gap=np.nan, quali_pos=np.nan)
@@ -170,14 +170,16 @@ class Site:
                      "chance": round(float(part["chance"][i]), 4), "expected_points": round(float(part["expected"][i])),
                      "low": round(float(part["low"][i])), "high": round(float(part["high"][i]))}
                     for i, x in ((ids.index(x[keys[0]]), x) for x in items)]
-            return sorted(rows, key=lambda r: (-r["chance"], -r["expected_points"]))
+            return sorted(rows, key=lambda r: (-r["chance"], -r["expected_points"], r[keys[0]]))
         last = self.results[self.results.session == "R"].iloc[-1]
+        driver_rows = board(drivers, list(entries.driver_id), out["drivers"], ["driver_id", "driver_name", "constructor_id", "constructor_name"])
+        team_rows = board(constructors, list(out["team_names"]), out["teams"], ["constructor_id", "constructor_name"])
         return {"season": self.year, "rounds_completed": len(self.done), "races_remaining": len(remaining),
                 "simulations": title.SIMULATIONS, "form_through": f"{last.race_name} {last.season}",
-                "drivers": board(drivers, list(entries.driver_id), out["drivers"],
-                                 ["driver_id", "driver_name", "constructor_id", "constructor_name"]),
-                "constructors": board(constructors, list(out["team_names"]), out["teams"],
-                                      ["constructor_id", "constructor_name"])}
+                "model_versions": len(title.SEEDS), "close_margin": title.CLOSE_MARGIN,
+                "verdict": {"drivers": title.verdict({r["driver_name"]: r["chance"] for r in driver_rows}),
+                            "constructors": title.verdict({r["constructor_name"]: r["chance"] for r in team_rows})},
+                "drivers": driver_rows, "constructors": team_rows}
 
     # ── calendar ────────────────────────────────────────────────────────────
     def calendar(self) -> list[dict]:

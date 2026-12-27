@@ -259,13 +259,13 @@ function SectionHeader({ eyebrow, title, meta }) {
 }
 
 /* ── Title forecast ── */
-function ForecastPanel({ title, rows, nameKey, idKey }) {
+function ForecastPanel({ title, rows, nameKey, idKey, tooClose }) {
   const top = rows[0]?.chance || 1;
   return (
     <div style={S.panel}>
       <div style={S.panelHead}>
         <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 800, fontSize: '16px', color: '#fff' }}>{title}</div>
-        <span style={S.chip('muted')}>Chance of title</span>
+        <span style={S.chip(tooClose ? 'red' : 'muted')}>{tooClose ? 'Too close to call' : 'Chance of title'}</span>
       </div>
       {rows.map((r, i) => {
         const tc = getTeamColor(r.constructor_name);
@@ -515,8 +515,8 @@ export function Home() {
             meta={`${forecast.races_remaining} races to go · form through ${forecast.form_through.replace('Grand Prix', 'GP')}`}
           />
           <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1.15fr .85fr', gap: '16px', alignItems: 'start', marginBottom: '14px' }}>
-            <ForecastPanel title="Drivers" rows={forecast.drivers.slice(0, 10)} nameKey="driver_name" idKey="driver_id" />
-            <ForecastPanel title="Constructors" rows={forecast.constructors.slice(0, 10)} nameKey="constructor_name" idKey="constructor_id" />
+            <ForecastPanel title="Drivers" rows={forecast.drivers.slice(0, 10)} nameKey="driver_name" idKey="driver_id" tooClose={forecast.verdict?.drivers?.too_close} />
+            <ForecastPanel title="Constructors" rows={forecast.constructors.slice(0, 10)} nameKey="constructor_name" idKey="constructor_id" tooClose={forecast.verdict?.constructors?.too_close} />
           </div>
           <div style={{ fontSize: '10px', color: '#888', marginBottom: '80px' }}>
             Points shown are the range that covers 80% of simulated seasons. Updated after every race.

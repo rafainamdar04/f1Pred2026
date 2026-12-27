@@ -72,11 +72,14 @@ def report(scores=None) -> None:
     lines += ["## Championship forecasts", "",
               "Chance given to the eventual champion at four points of each season, on official points "
               "(Grand Prix plus sprint). The simulator was tuned on 2022-2024, so only later seasons are a fair test, "
-              "and one title a year is far too few to prove calibration.", "",
+              "and one title a year is far too few to prove calibration. "
+              f"Driver scores are averaged over {len(title.SEEDS)} versions of the model. No favourite is named when the top two "
+              f"are within {title.CLOSE_MARGIN * 100:.0f} percentage points.", "",
               "| Season | After race | Title | Champion | Chance given | Forecast favourite |", "|---|---|---|---|---|---|"]
+    named = lambda pairs: ", ".join(f"{name} ({chance:.0%})" for name, chance in pairs)
     for r in table.itertuples():
         lines.append(f"| {r.season} | {r.after} of {r.of} | {r.title} | {r.champion} | {r.chance_given:.0%} | "
-                     f"{r.favourite} ({r.favourite_chance:.0%}) |")
+                     f"{'too close to call: ' if len(r.favourites) > 1 else ''}{named(r.favourites)} |")
     lines.append("")
     out = data.ROOT / "docs" / "backtest.md"
     out.parent.mkdir(exist_ok=True)

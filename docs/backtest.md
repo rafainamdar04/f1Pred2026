@@ -38,47 +38,47 @@ Qualifying order (starting grid used where official qualifying is missing):
 
 ## Championship forecasts
 
-Chance given to the eventual champion at four points of each season, on official points (Grand Prix plus sprint). The simulator was tuned on 2022-2024, so only later seasons are a fair test, and one title a year is far too few to prove calibration.
+Chance given to the eventual champion at four points of each season, on official points (Grand Prix plus sprint). The simulator was tuned on 2022-2024, so only later seasons are a fair test, and one title a year is far too few to prove calibration. Driver scores are averaged over 20 versions of the model. No favourite is named when the top two are within 10 percentage points.
 
 | Season | After race | Title | Champion | Chance given | Forecast favourite |
 |---|---|---|---|---|---|
-| 2022 | 0 of 22 | driver | max_verstappen | 50% | max_verstappen (50%) |
-| 2022 | 0 of 22 | constructor | red_bull | 56% | red_bull (56%) |
-| 2022 | 5 of 22 | driver | max_verstappen | 29% | leclerc (41%) |
-| 2022 | 5 of 22 | constructor | red_bull | 35% | ferrari (40%) |
-| 2022 | 11 of 22 | driver | max_verstappen | 92% | max_verstappen (92%) |
-| 2022 | 11 of 22 | constructor | red_bull | 89% | red_bull (89%) |
+| 2022 | 0 of 22 | driver | max_verstappen | 44% | too close to call: max_verstappen (44%), hamilton (38%) |
+| 2022 | 0 of 22 | constructor | red_bull | 54% | red_bull (54%) |
+| 2022 | 5 of 22 | driver | max_verstappen | 24% | leclerc (42%) |
+| 2022 | 5 of 22 | constructor | red_bull | 30% | ferrari (43%) |
+| 2022 | 11 of 22 | driver | max_verstappen | 91% | max_verstappen (91%) |
+| 2022 | 11 of 22 | constructor | red_bull | 88% | red_bull (88%) |
 | 2022 | 16 of 22 | driver | max_verstappen | 100% | max_verstappen (100%) |
 | 2022 | 16 of 22 | constructor | red_bull | 100% | red_bull (100%) |
-| 2023 | 0 of 22 | driver | max_verstappen | 23% | hamilton (29%) |
-| 2023 | 0 of 22 | constructor | red_bull | 16% | mercedes (54%) |
-| 2023 | 5 of 22 | driver | max_verstappen | 61% | max_verstappen (61%) |
+| 2023 | 0 of 22 | driver | max_verstappen | 24% | too close to call: hamilton (26%), max_verstappen (24%) |
+| 2023 | 0 of 22 | constructor | red_bull | 22% | mercedes (46%) |
+| 2023 | 5 of 22 | driver | max_verstappen | 59% | max_verstappen (59%) |
 | 2023 | 5 of 22 | constructor | red_bull | 94% | red_bull (94%) |
 | 2023 | 11 of 22 | driver | max_verstappen | 100% | max_verstappen (100%) |
 | 2023 | 11 of 22 | constructor | red_bull | 100% | red_bull (100%) |
 | 2023 | 16 of 22 | driver | max_verstappen | 100% | max_verstappen (100%) |
 | 2023 | 16 of 22 | constructor | red_bull | 100% | red_bull (100%) |
-| 2024 | 0 of 24 | driver | max_verstappen | 55% | max_verstappen (55%) |
-| 2024 | 0 of 24 | constructor | mclaren | 12% | red_bull (47%) |
-| 2024 | 6 of 24 | driver | max_verstappen | 78% | max_verstappen (78%) |
-| 2024 | 6 of 24 | constructor | mclaren | 6% | red_bull (82%) |
-| 2024 | 12 of 24 | driver | max_verstappen | 97% | max_verstappen (97%) |
-| 2024 | 12 of 24 | constructor | mclaren | 11% | red_bull (80%) |
+| 2024 | 0 of 24 | driver | max_verstappen | 53% | max_verstappen (53%) |
+| 2024 | 0 of 24 | constructor | mclaren | 13% | red_bull (45%) |
+| 2024 | 6 of 24 | driver | max_verstappen | 77% | max_verstappen (77%) |
+| 2024 | 6 of 24 | constructor | mclaren | 6% | red_bull (80%) |
+| 2024 | 12 of 24 | driver | max_verstappen | 96% | max_verstappen (96%) |
+| 2024 | 12 of 24 | constructor | mclaren | 13% | red_bull (78%) |
 | 2024 | 18 of 24 | driver | max_verstappen | 91% | max_verstappen (91%) |
 | 2024 | 18 of 24 | constructor | mclaren | 88% | mclaren (88%) |
-| 2025 | 0 of 24 | driver | norris | 17% | max_verstappen (41%) |
-| 2025 | 0 of 24 | constructor | mclaren | 28% | ferrari (32%) |
-| 2025 | 6 of 24 | driver | norris | 30% | piastri (51%) |
+| 2025 | 0 of 24 | driver | norris | 19% | max_verstappen (43%) |
+| 2025 | 0 of 24 | constructor | mclaren | 28% | too close to call: mclaren (28%), ferrari (28%) |
+| 2025 | 6 of 24 | driver | norris | 29% | piastri (50%) |
 | 2025 | 6 of 24 | constructor | mclaren | 94% | mclaren (94%) |
-| 2025 | 12 of 24 | driver | norris | 37% | piastri (62%) |
+| 2025 | 12 of 24 | driver | norris | 33% | piastri (66%) |
 | 2025 | 12 of 24 | constructor | mclaren | 100% | mclaren (100%) |
 | 2025 | 18 of 24 | driver | norris | 19% | piastri (80%) |
 | 2025 | 18 of 24 | constructor | mclaren | 100% | mclaren (100%) |
-| 2026 | 0 of 23 | driver | antonelli | 1% | max_verstappen (52%) |
-| 2026 | 0 of 23 | constructor | mercedes | 8% | mclaren (62%) |
-| 2026 | 5 of 23 | driver | antonelli | 83% | antonelli (83%) |
-| 2026 | 5 of 23 | constructor | mercedes | 81% | mercedes (81%) |
+| 2026 | 0 of 23 | driver | antonelli | 1% | max_verstappen (47%) |
+| 2026 | 0 of 23 | constructor | mercedes | 9% | mclaren (61%) |
+| 2026 | 5 of 23 | driver | antonelli | 84% | antonelli (84%) |
+| 2026 | 5 of 23 | constructor | mercedes | 80% | mercedes (80%) |
 | 2026 | 11 of 23 | driver | antonelli | 88% | antonelli (88%) |
-| 2026 | 11 of 23 | constructor | mercedes | 83% | mercedes (83%) |
+| 2026 | 11 of 23 | constructor | mercedes | 84% | mercedes (84%) |
 | 2026 | 17 of 23 | driver | antonelli | 100% | antonelli (100%) |
 | 2026 | 17 of 23 | constructor | mercedes | 100% | mercedes (100%) |

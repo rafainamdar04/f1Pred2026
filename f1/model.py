@@ -147,8 +147,9 @@ def add_expected_quali(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 def train(frame: pd.DataFrame, features: list[str], objective: str = OBJECTIVE,
-          target: str = "finish") -> xgb.Booster:
-    frame = frame.dropna(subset=[target]).sort_values(["season", "round"])
+          target: str = "finish", seed: int = PARAMS["seed"]) -> xgb.Booster:
+    # driver_id too: which rows a tree samples depends on their order
+    frame = frame.dropna(subset=[target]).sort_values(["season", "round", "driver_id"], kind="stable")
     groups = frame.groupby(["season", "round"], sort=True).size().to_numpy()
     relevance = frame.groupby(["season", "round"])[target].transform("max") - frame[target]
     matrix = xgb.DMatrix(frame[features], label=relevance.astype(int))
@@ -156,7 +157,7 @@ def train(frame: pd.DataFrame, features: list[str], objective: str = OBJECTIVE,
     # newer seasons count for more; one weight per race
     ages = frame.season.max() - frame.groupby(["season", "round"]).season.first()
     matrix.set_weight((0.85 ** ages).to_numpy())
-    params = {**PARAMS, "objective": objective}
+    params = {**PARAMS, "objective": objective, "seed": seed}
     if objective == "rank:ndcg":
         params["ndcg_exp_gain"] = False
     return xgb.train(params, matrix, num_boost_round=ROUNDS)
