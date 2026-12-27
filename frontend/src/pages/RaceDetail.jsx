@@ -32,8 +32,8 @@ function getRaceStatus(race, resultsRounds, roundsComplete) {
 /* ── Race-week phase → header chip ── */
 const PHASE_CHIP = {
   completed: { v: 'muted', label: 'Complete' },
-  postquali: { v: 'grn',   label: 'Post-Quali Out' },
-  prequali:  { v: 'red',   label: 'Pre-Quali Out' },
+  postquali: { v: 'grn',   label: 'After Qualifying' },
+  prequali:  { v: 'red',   label: 'Before Qualifying' },
   upcoming:  { v: 'muted', label: 'Upcoming' },
 };
 
@@ -276,6 +276,66 @@ function PredCol({ title, rows, updatedAt, subtitle = null, showDelta = false, p
   );
 }
 
+/* ── Podium chances, with the two podiums side by side ── */
+const PLACES = [['first', '1st'], ['second', '2nd'], ['third', '3rd']];
+const pct = (v) => v < 0.005 ? '<1%' : `${(v * 100).toFixed(0)}%`;
+const surname = (id) => (id || '').split('_').pop().toUpperCase();
+
+function PodiumPicks({ podium, actual }) {
+  const lines = [
+    { label: 'Podium model', ids: podium.model_podium },
+    { label: 'Qualifying only', ids: podium.baseline_podium },
+    actual.length === 3 && { label: 'Actual', ids: actual, result: true },
+  ].filter(Boolean);
+  const team = Object.fromEntries(podium.rows.map(r => [r.driver_id, r.constructor_id]));
+  return (
+    <div style={{ background: '#101010', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px', overflow: 'hidden', marginBottom: '16px' }}>
+      {lines.map(({ label, ids, result }) => (
+        <div key={label} style={{ display: 'grid', gridTemplateColumns: '96px repeat(3, minmax(0, 1fr))', gap: '10px', alignItems: 'center', padding: '14px 18px', borderBottom: '1px solid rgba(255,255,255,.03)' }}>
+          <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '1.5px', textTransform: 'uppercase', color: '#888', lineHeight: 1.5 }}>{label}</div>
+          {ids.map((id, i) => {
+            const right = !result && actual[i] === id;
+            const onPodium = !result && !right && actual.includes(id);
+            return (
+              <div key={id} style={{ borderLeft: `3px solid ${getTeamColor(team[id] || '')}`, paddingLeft: '10px', minWidth: 0 }}>
+                <div style={{ fontSize: '9px', color: '#888' }}>{PLACES[i][1]}{right ? ' ✓' : onPodium ? ' · on podium' : ''}</div>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '16px', overflow: 'hidden', textOverflow: 'ellipsis', color: right ? '#34d058' : onPodium ? '#F59E0B' : '#fff' }}>{surname(id)}</div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PodiumChances({ podium }) {
+  const cell = { textAlign: 'right', fontFamily: "'DM Mono', monospace", fontSize: '11px' };
+  const grid = { display: 'grid', gridTemplateColumns: '3px minmax(0, 1fr) 34px repeat(3, 40px)', gap: '8px', alignItems: 'center', padding: '7px 16px', borderBottom: '1px solid rgba(255,255,255,.02)' };
+  return (
+    <div style={{ background: '#101010', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px', overflow: 'hidden' }}>
+      <div style={{ padding: '12px 18px', borderBottom: '1px solid rgba(255,255,255,.055)' }}>
+        <div style={{ fontSize: '10px', fontWeight: 600, letterSpacing: '2.5px', textTransform: 'uppercase', color: '#888' }}>Chance of each place</div>
+        <div style={{ fontSize: '9px', color: '#888', marginTop: '4px' }}>
+          Trained on {podium.trained_on.races} races, through {podium.trained_on.through.replace('Grand Prix', 'GP')}
+        </div>
+      </div>
+      <div style={{ ...grid, color: '#888' }}>
+        <span /><span style={{ fontSize: '9px' }}>Driver</span>
+        {['Qual', '1st', '2nd', '3rd'].map(h => <span key={h} style={{ fontSize: '9px', textAlign: 'right' }}>{h}</span>)}
+      </div>
+      {podium.rows.map(row => (
+        <div key={row.driver_id} style={grid}>
+          <div style={{ height: '22px', background: getTeamColor(row.constructor_id || ''), borderRadius: '1px' }} />
+          <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '14px', color: '#fff' }}>{surname(row.driver_id)}</div>
+          <div style={{ ...cell, color: '#888' }}>{row.quali_position ? `P${row.quali_position}` : '-'}</div>
+          {PLACES.map(([key]) => <div key={key} style={{ ...cell, color: row[key] >= 0.1 ? '#fff' : '#888' }}>{pct(row[key])}</div>)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /* ── Session schedule for upcoming races ── */
 function SessionSchedule({ race }) {
   if (!race) return null;
@@ -359,7 +419,7 @@ function SessionSchedule({ race }) {
         display: 'flex', alignItems: 'center', gap: '10px',
       }}>
         <div style={{ fontSize: '11px', color: '#555' }}>
-          Pre-qualifying prediction opens {fmtOpen(race.prequali_at_utc)}
+          Qualifying prediction opens {fmtOpen(race.prequali_at_utc)}
         </div>
       </div>
     </div>
@@ -413,8 +473,11 @@ export function RaceDetail() {
   const { phase, prequali_available: prequaliReady, postquali_available: postqualiReady, result_available: resultReady }
     = computeRacePhase(selectedRace);
 
-  const { data: prequali } = useApi(selectedRound && prequaliReady ? api(`/api/predictions/${selectedRound}/prequali`) : null);
-  const { data: postquali } = useApi(selectedRound && postqualiReady ? api(`/api/predictions/${selectedRound}/postquali`) : null);
+  // 2026 published full race orders; from 2027 there is one podium prediction, made after qualifying
+  const podiumSeason = selectedRace?.race_prediction === 'podium';
+  const { data: podium } = useApi(podiumSeason && postqualiReady ? api(`/api/predictions/${selectedRound}/podium`) : null);
+  const { data: prequali } = useApi(selectedRound && !podiumSeason && prequaliReady ? api(`/api/predictions/${selectedRound}/prequali`) : null);
+  const { data: postquali } = useApi(selectedRound && !podiumSeason && postqualiReady ? api(`/api/predictions/${selectedRound}/postquali`) : null);
   const hasQualiPrediction = selectedRace?.has_qualifying_prediction !== false;
   const { data: qualifying } = useApi(selectedRound && prequaliReady && phase !== 'upcoming' && hasQualiPrediction ? api(`/api/predictions/${selectedRound}/qualifying`) : null);
   const { data: accuracy } = useApi(selectedRound && resultsRounds.includes(selectedRound) ? api(`/api/predictions/${selectedRound}/accuracy`) : null);
@@ -599,7 +662,7 @@ export function RaceDetail() {
                 </div>
               </div>
             )}
-            {qualifying && <StageHeader label="Race" note={postquali ? 'Predicted again using the real qualifying order' : 'Predicted from the expected qualifying order'} />}
+            {podiumSeason && phase !== 'upcoming' && <StageHeader label="Podium" note={podium ? 'Made after qualifying, frozen at the start of the race' : ''} />}
 
             {/* Comparison grid, gated by race-week phase */}
             {(() => {
@@ -610,6 +673,29 @@ export function RaceDetail() {
 
               if (phase === 'upcoming') {
                 return <SessionSchedule race={selectedRace} />;
+              }
+
+              if (podiumSeason && podium) {
+                return (
+                  <>
+                    <PodiumPicks podium={podium} actual={showActual ? actualRows.slice(0, 3).map(r => r.driver_id) : []} />
+                    <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: showActual ? 'repeat(2, minmax(0, 1fr))' : '1fr', gap: '16px', alignItems: 'start' }}>
+                      <PodiumChances podium={podium} />
+                      {showActual && <PredCol title="Actual Result" subtitle="Points scored in the Grand Prix" rows={actualRows} />}
+                    </div>
+                  </>
+                );
+              }
+
+              if (podiumSeason && !showActual) {
+                return (
+                  <div style={{ padding: '48px 24px', textAlign: 'center', background: '#101010', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px' }}>
+                    <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '22px', color: '#888', marginBottom: '8px' }}>
+                      {phase === 'prequali' ? 'After Qualifying' : 'Prediction Pending'}
+                    </div>
+                    <div style={{ fontSize: '12px', color: '#888' }}>The podium is predicted once the qualifying results are in, and frozen when the race starts.</div>
+                  </div>
+                );
               }
 
               if (!prequali && !postquali && !showActual) {

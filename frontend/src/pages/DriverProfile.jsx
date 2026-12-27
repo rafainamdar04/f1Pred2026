@@ -130,7 +130,9 @@ export function DriverProfile() {
   const tc = getTeamColor(profile.constructor_name);
   const code = profile.driver_id?.toUpperCase().slice(0, 3) ?? '???';
   const imgSrc = getDriverImage(profile.driver_id);
-  const hasGaps = profile.rounds?.some(r => r.prequali_rank == null || r.postquali_rank == null);
+  // 2026 published full race orders; from 2027 there is one podium prediction per race
+  const podiumSeason = profile.rounds?.some(r => 'podium_chance' in r);
+  const hasGaps = profile.rounds?.some(r => podiumSeason ? r.podium_chance == null : r.prequali_rank == null || r.postquali_rank == null);
 
   return (
     <div style={S.wrap}>
@@ -258,7 +260,7 @@ export function DriverProfile() {
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
-                  {['Rnd', 'Race', 'Grid', 'Finish', 'Δ', 'Pts', 'Status', 'PreQ', 'PostQ', 'PreQ err', 'PostQ err'].map(h => (
+                  {['Rnd', 'Race', 'Grid', 'Finish', 'Δ', 'Pts', 'Status', ...(podiumSeason ? ['Podium chance'] : ['PreQ', 'PostQ', 'PreQ err', 'PostQ err'])].map(h => (
                     <th key={h} style={{
                       fontSize: '8px', letterSpacing: '1.5px', textTransform: 'uppercase',
                       color: '#333', padding: '10px 16px', textAlign: 'left',
@@ -292,6 +294,11 @@ export function DriverProfile() {
                     <td style={{ padding: '11px 16px' }}>
                       <StatusBadge status={r.status} />
                     </td>
+                    {podiumSeason ? (
+                      <td style={{ padding: '11px 16px', fontFamily: "'DM Mono', monospace", fontSize: '12px', color: '#ccc' }}>
+                        {r.podium_chance != null ? r.podium_chance < 0.005 ? '<1%' : `${(r.podium_chance * 100).toFixed(0)}%` : '-'}
+                      </td>
+                    ) : (<>
                     <td style={{ padding: '11px 16px', fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#555' }}>
                       {r.prequali_rank != null ? `P${r.prequali_rank}` : '-'}
                     </td>
@@ -304,6 +311,7 @@ export function DriverProfile() {
                     <td style={{ padding: '11px 16px' }}>
                       <ErrorBadge error={r.postquali_error} />
                     </td>
+                    </>)}
                   </tr>
                 ))}
               </tbody>
@@ -312,7 +320,7 @@ export function DriverProfile() {
           )}
           {hasGaps && (
             <div style={{ padding: '12px 24px', fontSize: '11px', color: '#555' }}>
-              A dash under PreQ or PostQ means no prediction was published before that race. A dash under Grid means no grid slot was recorded, such as a pit lane start.
+              A dash under {podiumSeason ? 'Podium chance' : 'PreQ or PostQ'} means no prediction was published before that race. A dash under Grid means no grid slot was recorded, such as a pit lane start.
             </div>
           )}
         </div>

@@ -298,10 +298,10 @@ function ForecastPanel({ title, rows, nameKey, idKey, tooClose }) {
 /* ── Main ── */
 export function Home() {
   const navigate = useNavigate();
-  const { data: nextPred } = useApi('/api/predictions/next/postquali');
-  const { data: prePred } = useApi('/api/predictions/next/prequali');
+  const { data: nextPred } = useApi('/api/predictions/next/podium');
+  const { data: prePred } = useApi('/api/predictions/next/qualifying');
   const { data: calendar } = useApi('/api/calendar');
-  const { data: metrics } = useApi('/api/metrics');
+  const { data: podiumScore } = useApi('/api/podium-score');
   const { data: driverStandings } = useApi('/api/standings/drivers');
   const { data: constructorStandings } = useApi('/api/standings/constructors');
   const { data: status } = useApi('/api/status');
@@ -318,14 +318,13 @@ export function Home() {
   const raceName = predictions?.race_name || '';
   const gpName = raceName.replace(' Grand Prix', '');
   const modelPick = predictions?.rows?.[0];
-  const alpha = predictions?.alpha ?? 0;
   const createdAt = predictions?.created_at ?? null;
 
   const race = calendar?.races?.find(r => r.round === round);
   const raceDate = race?.date || null;
 
   const roundsComplete = status?.rounds_completed ?? 0;
-  const hitRate = metrics?.overall?.prequali?.top3_hit ?? null;
+  const podiumHits = podiumScore?.average?.model?.drivers ?? null;
   const topDriver = driverStandings?.drivers?.find(d => d.points > 0);
   const topTeam = constructorStandings?.constructors?.find(t => t.points > 0);
   const drivers = (lastSeason ? pastDrivers : driverStandings)?.drivers || [];
@@ -339,7 +338,6 @@ export function Home() {
   const animRounds = useCountUp(roundsComplete);
   const animLeaderPts = useCountUp(topDriver?.points ?? 0);
   const animTeamPts = useCountUp(topTeam?.points ?? 0);
-  const animHitPct = useCountUp(hitRate != null ? Math.round(hitRate * 100) : 0);
 
   // boxes without a value yet are left out: no leaders before the first race
   const statBoxes = [
@@ -348,7 +346,8 @@ export function Home() {
       : { val: calendar?.races?.length ?? 0, lbl: `Races in ${calendar?.season ?? 'the'} season` },
     topDriver && { val: `${animLeaderPts}`, lbl: `${topDriver.driver_name || topDriver.driver_id} pts`, color: '#27F4D2' },
     topTeam && { val: `${animTeamPts}`, lbl: `${topTeam.constructor_name} WCC` },
-    hitRate !== null && { val: `${animHitPct}%`, lbl: metrics?.source === 'backtest' ? 'Backtest top-3 rate' : 'Model top-3 rate', color: '#F59E0B' },
+    podiumHits === null && podiumScore?.message && { val: podiumScore.message, lbl: 'Podium model vs qualifying' },
+    podiumHits !== null && { val: podiumHits.toFixed(1), lbl: 'Podium drivers right, of 3', color: '#F59E0B' },
   ].filter(Boolean);
 
   const formatDate = (d) => {
@@ -423,14 +422,14 @@ export function Home() {
                   {modelPick ? modelPick.driver_id.split('_').pop().toUpperCase() : '-'}
                 </div>
               </div>
-              <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Model's pick · P1</div>
+              <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>{nextPred ? "Model's pick · P1" : 'Predicted pole'}</div>
             </div>
 
-            {/* Alpha: only the post-qualifying model uses qualifying */}
+            {/* The podium model runs after qualifying */}
             {nextPred && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#dedede' }}>{`${(alpha * 100).toFixed(0)}%`}</div>
-                <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Qualifying weight</div>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#dedede' }}>{`${(modelPick.first * 100).toFixed(0)}%`}</div>
+                <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Chance to win</div>
               </div>
             )}
 

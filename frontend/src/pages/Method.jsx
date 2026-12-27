@@ -30,15 +30,16 @@ function List({ items }) {
 }
 
 const STAGES = [
-  { when: 'Before the weekend', title: '1. Qualifying order', text: 'A first model predicts the qualifying order from past results.' },
-  { when: 'Before the weekend', title: '2. Race, before qualifying', text: 'A second model predicts the race, using that expected qualifying order in place of the real one.' },
-  { when: 'After qualifying', title: '3. Race, after qualifying', text: 'A third model predicts the race again with the real qualifying positions, the time gaps, and how far each driver beat or missed the expected position.' },
+  { when: 'Before the weekend', title: '1. Qualifying', text: 'A ranking model predicts the qualifying order from past results.' },
+  { when: 'After qualifying', title: '2. Podium', text: 'A second model gives every driver a chance of finishing 1st, 2nd and 3rd.' },
+  { when: 'After the race', title: '3. Update', text: 'The result is added, the models are trained again, and the title chances are worked out again.' },
 ];
 
 export function Method() {
-  const { data: backtest } = useApi('/api/backtest');
+  const { data: check } = useApi('/api/podium-check');
   const { data: forecast } = useApi('/api/title-forecast');
-  const tuning = backtest?.tuning_years?.length ? `${backtest.tuning_years[0]} to ${backtest.tuning_years.at(-1)}` : 'earlier seasons';
+  const chosen = check?.settings_chosen_on;
+  const tuning = chosen?.length ? `${chosen[0]} to ${chosen.at(-1)}` : 'earlier seasons';
 
   return (
     <div style={S.wrap}>
@@ -58,7 +59,7 @@ export function Method() {
           </p>
         </Section>
 
-        <Section title="Three predictions per race">
+        <Section title="Each race weekend">
           <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' }}>
             {STAGES.map(s => (
               <div key={s.title} style={{ background: '#101010', border: '1px solid rgba(255,255,255,.055)', borderRadius: '2px', padding: '16px' }}>
@@ -69,31 +70,42 @@ export function Method() {
             ))}
           </div>
           <p>
-            All three are XGBoost ranking models: small decision trees trained to put a field of drivers in the right order.
-            They are trained again for every race, and recent seasons count for more than old ones.
+            Before each race, everything is trained again with all races so far. The inputs and settings stay the same all season, so only the data grows.
           </p>
         </Section>
 
-        <Section title="What the model looks at">
+        <Section title="The podium model">
           <List items={[
-            ['Driver and team form', 'average finish and points over the last 20 races, with recent races weighted most. Points use today’s scoring table for every season.'],
-            ['Qualifying form', 'recent qualifying positions of the driver and team, and the driver’s usual time gap to pole.'],
-            ['Circuit history', 'whether the driver tends to do better or worse than usual at this track.'],
-            ['Experience', 'how many races the driver has in the data.'],
-            ['Expected qualifying position', 'the output of stage 1, used by both race models.'],
-            ['After qualifying only', 'the qualifying position, the gap to pole, and the difference between expected and real qualifying.'],
+            ['Qualifying position', 'the official order, before grid penalties.'],
+            ['Gap to pole', 'in seconds, from each driver’s last timed qualifying lap.'],
+            ['Driver form', 'average points over the last 20 races, with recent races weighted most. Points use today’s scoring table for every season.'],
+            ['Team form', 'the same average for the team’s cars.'],
+            ['Qualifying surprise', 'how far the driver beat or missed the qualifying position predicted before the weekend.'],
           ]} />
-          <p>The reasons shown when you hover over a driver on a race page are the three inputs that moved that driver most compared with the rest of the field.</p>
+          <p>
+            Each input has one weight, and together they give a driver a strength. The stronger a driver, the likelier the win. Second place is then
+            shared out the same way among the drivers left, and then third. This is called a Plackett-Luce model. The weights are fitted on the top three of
+            every earlier race, with a small penalty that keeps them moderate.
+          </p>
+          <p>
+            A new driver or team has no form yet, so the typical value from earlier races is used.
+          </p>
+          <p>
+            It is compared with the same model using qualifying position only. If the full model does no better than that, the other inputs add nothing.
+          </p>
+        </Section>
+
+        <Section title="The qualifying model">
+          <p>
+            The qualifying order comes from small decision trees (XGBoost) that look at recent qualifying results, recent points, the driver’s record at the track and
+            experience. The reasons shown when you hover over a driver are the three inputs that moved that driver most compared with the rest of the field.
+          </p>
         </Section>
 
         <Section title="Qualifying order, not the official grid">
           <p>
             Penalties can move a driver down the official starting grid after qualifying. When the race prediction is made, only the
-            qualifying order is known. So the model is trained, tested and used live on the qualifying order, and the simple method it is
-            compared with uses that same order. The official grid is used only for the few drivers who have no qualifying position.
-          </p>
-          <p>
-            The Model page also shows the official grid as a second comparison. It is labelled separately because it contains information a live prediction would not have.
+            qualifying order is known. So both podium models are trained, checked and used live on the qualifying order. The official grid is used only for the few drivers who have no qualifying position.
           </p>
         </Section>
 
@@ -106,15 +118,16 @@ export function Method() {
             An automated test changes a race and everything after it, then checks that the inputs for that race stay the same.
           </p>
           <p>
-            The <Link to="/model" style={{ color: '#dedede' }}>Model page</Link> compares the model with simple methods by replaying past races in order.
-            That is a backtest: those predictions were not published before the races. Model settings were compared on {tuning} only, and later seasons are kept aside as the fair test.
+            The <Link to="/model" style={{ color: '#dedede' }}>Model page</Link> shows how the podium model would have done on past races, as averages only.
+            Those were not published before the races. The settings were compared on {tuning}, and all past seasons have been explored, so the 2027 season is the only untouched test.
           </p>
         </Section>
 
         <Section title="When predictions are frozen">
           <List items={[
-            ['Qualifying and first race prediction', 'frozen when qualifying starts, or when sprint qualifying starts on a sprint weekend.'],
-            ['Second race prediction', 'made once qualifying results are in, and frozen when the race starts.'],
+            ['Qualifying prediction', 'frozen when qualifying starts, or when sprint qualifying starts on a sprint weekend.'],
+            ['Podium prediction', 'made once qualifying results are in, and frozen when the race starts. The podium from qualifying position only is saved with it.'],
+            ['Title chances', 'saved after every race and never changed afterwards. The pre-season forecast can change until the first weekend starts.'],
           ]} />
           <p>Live scores use only these saved predictions. If one was not made in time, the race is shown without it and nothing is filled in later.</p>
         </Section>
@@ -123,7 +136,7 @@ export function Method() {
           <p>
             The rest of the season is simulated {forecast ? forecast.simulations.toLocaleString('en-GB') : 'thousands of'} times, starting from the current points.
             Each remaining race and sprint gets a random finishing order in which stronger drivers are more likely to be ahead.
-            Strength comes from a version of the model that ignores the circuit and qualifying{forecast?.model_versions ? `, averaged over ${forecast.model_versions} random versions so that one lucky or unlucky fit does not decide the favourite` : ''}.
+            Strength comes from a separate decision-tree model of recent form that ignores the circuit and qualifying{forecast?.model_versions ? `, averaged over ${forecast.model_versions} random versions so that one lucky or unlucky fit does not decide the favourite` : ''}.
           </p>
           <p>
             Every simulated season also gives each team and driver a random shift in form, because the order today may not last.
@@ -136,9 +149,9 @@ export function Method() {
           <List items={[
             ['Grid penalties', 'penalties are not known to the model, so a driver who qualifies well but starts further back will be predicted too high.'],
             ['Missing inputs', 'weather, tyres, practice sessions and car reliability are not used.'],
-            ['Late data', 'if qualifying results arrive after the race starts, there is no second race prediction.'],
-            ['Few races', 'a season has about two dozen races, so small differences between methods can be noise. Training on a different computer also shifts the scores slightly.'],
-            ['Title forecast', `it assumes the listed calendar and drivers, and was tuned on only ${backtest?.tuning_years?.length || 'a few'} seasons, so its percentages are rough.`],
+            ['Late data', 'if qualifying results arrive after the race starts, there is no podium prediction.'],
+            ['Few races', 'a season has about two dozen races, so small differences between the two podiums can be luck.'],
+            ['Title forecast', `it assumes the listed calendar and drivers, and was tuned on only three seasons, so its percentages are rough.`],
           ]} />
         </Section>
       </div>

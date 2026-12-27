@@ -180,16 +180,15 @@ export function Archive() {
       byRound[p.round].push(p);
     });
     Object.values(byRound).forEach(rows => {
-      rows.sort((a, b) => (b.final_score ?? 0) - (a.final_score ?? 0));
+      rows.sort((a, b) => a.predicted_pos - b.predicted_pos);
       rows.forEach((r, i) => { r._rank = i + 1; });
     });
     history.forEach(p => {
       if (!driverStats[p.driver_id]) {
-        driverStats[p.driver_id] = { driver_id: p.driver_id, constructor_id: p.constructor_id, rounds: 0, top3: 0, scores: [] };
+        driverStats[p.driver_id] = { driver_id: p.driver_id, constructor_id: p.constructor_id, rounds: 0, top3: 0 };
       }
       driverStats[p.driver_id].rounds += 1;
       if ((p._rank ?? 999) <= 3) driverStats[p.driver_id].top3 += 1;
-      driverStats[p.driver_id].scores.push(p.final_score ?? 0);
     });
   }
 
