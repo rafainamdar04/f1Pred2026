@@ -27,11 +27,11 @@ Backtest on held-out seasons (2025, 2026, 47 races). These are past races replay
 
 | Predicting | Method | Top-3 overlap | Winner / pole correct | NDCG@10 | Mean position error |
 |---|---|---|---|---|---|
-| Race, before qualifying | **Model** | 55.3% | 31.9% | 0.853 | 3.92 |
+| Race, before qualifying | **Model** | 54.6% | 34.0% | 0.854 | 3.92 |
 |  | Recent points | 53.9% | 21.3% | 0.844 | 4.00 |
-| Race, after qualifying | **Model** | 68.1% | 51.1% | 0.886 | 3.31 |
+| Race, after qualifying | **Model** | 70.2% | 55.3% | 0.887 | 3.30 |
 |  | Starting grid | 67.4% | 66.0% | 0.888 | 3.44 |
-| Qualifying | **Model** | 53.2% | 17.0% | 0.907 | 3.03 |
+| Qualifying | **Model** | 51.8% | 19.1% | 0.905 | 3.03 |
 |  | Recent qualifying | 53.9% | 19.1% | 0.909 | 2.99 |
 <!-- results:end -->
 
