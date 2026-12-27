@@ -379,3 +379,100 @@ def test_title_simulation_respects_points_already_won():
     # one Grand Prix plus one sprint hands out a fixed number of points
     total = title.simulate(np.zeros(12), np.zeros(12), np.array(["a", "b"] * 6), [True], n=50)
     assert total["drivers"]["expected"].sum() == pytest.approx(101 + 36)
+
+
+def test_rehearsal_of_the_first_three_rounds_of_2027(sandbox, tmp_path, monkeypatch):
+    """Invented results for 2027 rounds 1-3: what each model trains on, and that frozen files stay frozen."""
+    store = tmp_path / "pred"
+    season = data.load_season()
+    rng = np.random.default_rng(2027)
+    past_races = set(data.load_results().query("session == 'R'")[["season", "round"]].itertuples(index=False, name=None))
+    assert {s for s, _ in past_races} == {2021, 2022, 2023, 2024, 2025, 2026}
+
+    trained, boosters, real_train = [], {}, model.train
+
+    def spy(frame, features, objective=model.OBJECTIVE, target="finish"):
+        rows = frame.dropna(subset=[target])
+        races = set(rows[["season", "round"]].itertuples(index=False, name=None))
+        trained.append((target, tuple(features), races))
+        # stage 1 repeats the same old races every time, so identical training data is only fitted once
+        content = pd.util.hash_pandas_object(rows[[*features, target, "season", "round"]], index=False).to_numpy().tobytes()
+        key = (target, tuple(features), objective, content)
+        if key not in boosters:
+            boosters[key] = real_train(frame, features, objective, target)
+        return boosters[key]
+    monkeypatch.setattr(model, "train", spy)
+
+    def predict(now):
+        """One pipeline run. Returns the races each published model was trained on."""
+        trained.clear()
+        publish.Site(now, tmp_path / "api", store).make_predictions()
+        # stage 1 is also fitted once per past race; the published qualifying forecast is the largest of those
+        out = {}
+        for target, features, races in trained:
+            name = {tuple(model.PRE_FEATURES): "prequali", tuple(model.POST_FEATURES): "postquali"}.get(features, "qualifying")
+            out[name] = max(out.get(name, set()), races, key=len)
+        return out
+
+    def files():
+        return {f.name: f.read_bytes() for f in (store / "2027").glob("*.json")}
+
+    def add_qualifying(race, order):
+        path = sandbox / "qualifying.csv"
+        rows = pd.DataFrame([{"season": 2027, "round": race["round"], "driver_id": d["driver_id"], "driver_name": d["driver_name"],
+                              "constructor_id": d["constructor_id"], "position": i, "quali_gap": (i - 1) / 10}
+                             for i, d in enumerate(order, 1)])
+        kept = [t[t["round"] != race["round"]] for t in [pd.read_csv(path)]] if path.exists() else []
+        pd.concat([*kept, rows]).to_csv(path, index=False)
+
+    def add_result(race, order, qualified):
+        slots = {d["driver_id"]: i for i, d in enumerate(qualified, 1)}
+        rows = pd.DataFrame([{"season": 2027, "round": race["round"], "race_name": race["name"], "circuit_id": race["circuit_id"],
+                              "driver_id": d["driver_id"], "driver_name": d["driver_name"], "constructor_id": d["constructor_id"],
+                              "constructor_name": d["constructor_name"], "grid": slots[d["driver_id"]], "finish": i,
+                              "points": model.form_points(i), "status": "Finished", "session": "R",
+                              "quali_gap": (slots[d["driver_id"]] - 1) / 10, "quali_pos": slots[d["driver_id"]]}
+                             for i, d in enumerate(order, 1)])
+        pd.concat([data.load_results(), rows]).to_csv(sandbox / "results.csv", index=False)
+
+    frozen = {}
+    for race in season["races"][:3]:
+        n = race["round"]
+        allowed = past_races | {(2027, r) for r in range(1, n)}  # everything before this race, and nothing else
+        freeze, start = due.freeze_time(race), datetime.fromisoformat(race["race_start_utc"])
+        qualifying = datetime.fromisoformat(race["quali_start_utc"])
+
+        used = predict(freeze - timedelta(hours=1))
+        assert used["prequali"] == allowed and used["qualifying"] == allowed
+        assert all(races <= allowed for _, _, races in trained)
+        before_weekend = {f"round_{n:02d}_qualifying.json", f"round_{n:02d}_prequali.json"}
+        assert set(files()) == set(frozen) | before_weekend
+
+        qualified = [season["drivers"][i] for i in rng.permutation(len(season["drivers"]))]
+        frozen = files()
+        add_qualifying(race, qualified)
+        used = predict(qualifying + timedelta(hours=2))
+        assert used["postquali"] == allowed
+        assert all(races <= allowed for _, _, races in trained)
+        now = files()
+        assert set(now) == set(frozen) | {f"round_{n:02d}_postquali.json"}
+        assert {name: now[name] for name in frozen} == frozen  # qualifying results changed nothing published before
+
+        frozen = now
+        # once the race is under way, late corrections to this qualifying and to the last results change nothing
+        stored = (sandbox / "results.csv").read_bytes()
+        table = data.load_results()
+        recent = table.season == table.season.max()
+        table.loc[recent, "finish"] = 23 - table.loc[recent, "finish"]
+        table.to_csv(sandbox / "results.csv", index=False)
+        add_qualifying(race, qualified[::-1])
+        predict(start + timedelta(minutes=5))
+        assert files() == frozen
+        (sandbox / "results.csv").write_bytes(stored)
+        add_qualifying(race, qualified)
+        add_result(race, [season["drivers"][i] for i in rng.permutation(len(season["drivers"]))], qualified)
+
+    # the last results are in: the pipeline moves on to round 4 and leaves rounds 1-3 as published
+    predict(start + timedelta(hours=6))
+    assert {name: content for name, content in files().items() if name in frozen} == frozen
+    assert len(frozen) == 9
