@@ -1,20 +1,16 @@
 import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
 import { Home } from './pages/Home';
 import { RaceDetail } from './pages/RaceDetail';
-import { ModelReport } from './pages/ModelReport';
-import { Drivers } from './pages/Drivers';
-import { DriverProfile } from './pages/DriverProfile';
-import { Archive } from './pages/Archive';
-import { Method } from './pages/Method';
+import { Research } from './pages/Research';
 
 const NAV_LINKS = [
-  { to: '/', label: 'Dashboard', exact: true },
+  { to: '/', label: 'Home', exact: true },
   { to: '/race', label: 'Races', exact: false },
-  { to: '/drivers', label: 'Drivers', exact: false },
-  { to: '/archive', label: 'Archive', exact: false },
-  { to: '/model', label: 'Model', exact: false },
-  { to: '/method', label: 'Method', exact: false },
+  { to: '/research', label: 'Research', exact: false },
 ];
+
+// pages the site no longer has, and the closest one it does
+const MOVED = { '/drivers': '/', '/drivers/:driverId': '/', '/archive': '/race', '/model': '/research', '/method': '/research#method' };
 
 function NavBar() {
   const { pathname } = useLocation();
@@ -54,7 +50,7 @@ function NavBar() {
           return (
             <Link key={link.to} to={link.to} style={{
               fontSize: '12px', fontWeight: 500, letterSpacing: '.3px',
-              color: active ? '#dedede' : '#444',
+              color: active ? '#dedede' : '#888',
               padding: '6px 14px', borderRadius: '3px',
               textDecoration: 'none',
               background: active ? 'rgba(255,255,255,.05)' : 'transparent',
@@ -78,11 +74,8 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/race" element={<RaceDetail />} />
           <Route path="/race/:round" element={<RaceDetail />} />
-          <Route path="/drivers" element={<Drivers />} />
-          <Route path="/drivers/:driverId" element={<DriverProfile />} />
-          <Route path="/model" element={<ModelReport />} />
-          <Route path="/method" element={<Method />} />
-          <Route path="/archive" element={<Archive />} />
+          <Route path="/research" element={<Research />} />
+          {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
