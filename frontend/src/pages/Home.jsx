@@ -147,7 +147,7 @@ function PodiumStrip({ results }) {
         </div>
         {driver.points > 0 && (
           <div style={{ marginTop: '6px', fontSize: '10px', fontFamily: "'DM Mono', monospace", color: '#555' }}>
-            +{driver.points}
+            {driver.points} pts
           </div>
         )}
       </div>
@@ -341,6 +341,16 @@ export function Home() {
   const animTeamPts = useCountUp(topTeam?.points ?? 0);
   const animHitPct = useCountUp(hitRate != null ? Math.round(hitRate * 100) : 0);
 
+  // boxes without a value yet are left out: no leaders before the first race
+  const statBoxes = [
+    roundsComplete > 0
+      ? { val: animRounds, lbl: 'Races complete' }
+      : { val: calendar?.races?.length ?? 0, lbl: `Races in ${calendar?.season ?? 'the'} season` },
+    topDriver && { val: `${animLeaderPts}`, lbl: `${topDriver.driver_name || topDriver.driver_id} pts`, color: '#27F4D2' },
+    topTeam && { val: `${animTeamPts}`, lbl: `${topTeam.constructor_name} WCC` },
+    hitRate !== null && { val: `${animHitPct}%`, lbl: metrics?.source === 'backtest' ? 'Backtest top-3 rate' : 'Model top-3 rate', color: '#F59E0B' },
+  ].filter(Boolean);
+
   const formatDate = (d) => {
     if (!d) return '-';
     const dt = new Date(d);
@@ -384,7 +394,6 @@ export function Home() {
           </div>
 
           <div style={{ fontSize: '12px', color: '#888', marginBottom: '32px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <span style={{ color: '#444' }}>-</span>
             {race?.name || (calendar ? `${calendar.season} Season` : '')}
           </div>
 
@@ -417,11 +426,13 @@ export function Home() {
               <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Model's pick · P1</div>
             </div>
 
-            {/* Alpha */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
-              <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#dedede' }}>{`${(alpha * 100).toFixed(0)}%`}</div>
-              <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Qualifying weight</div>
-            </div>
+            {/* Alpha: only the post-qualifying model uses qualifying */}
+            {nextPred && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '17px', color: '#dedede' }}>{`${(alpha * 100).toFixed(0)}%`}</div>
+                <div style={{ fontSize: '9px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#444' }}>Qualifying weight</div>
+              </div>
+            )}
 
             {/* Freshness */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
@@ -440,17 +451,12 @@ export function Home() {
 
       {/* ── Stats row ── */}
       <div className="m-two" style={{
-        display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)',
+        display: 'grid', gridTemplateColumns: `repeat(${statBoxes.length}, 1fr)`,
         gap: '1px', background: 'rgba(255,255,255,.055)',
         border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px',
         overflow: 'hidden', marginBottom: '80px',
       }}>
-        {[
-          { val: animRounds, lbl: 'Races complete' },
-          { val: topDriver ? `${animLeaderPts}` : '-', lbl: topDriver ? `${topDriver.driver_name || topDriver.driver_id} pts` : 'Championship leader', color: '#27F4D2' },
-          { val: topTeam ? `${animTeamPts}` : '-', lbl: topTeam ? `${topTeam.constructor_name} WCC` : 'Constructors leader' },
-          { val: hitRate !== null ? `${animHitPct}%` : '-', lbl: metrics?.source === 'backtest' ? 'Backtest top-3 rate' : 'Model top-3 rate', color: '#F59E0B' },
-        ].map(s => (
+        {statBoxes.map(s => (
           <div key={s.lbl} style={{ background: '#0c0c0c', padding: '22px 24px' }}>
             <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: '36px', color: s.color || '#fff', lineHeight: 1, letterSpacing: '-1px', marginBottom: '6px' }}>{s.val}</div>
             <div style={{ fontSize: '9px', letterSpacing: '2px', textTransform: 'uppercase', color: '#444' }}>{s.lbl}</div>

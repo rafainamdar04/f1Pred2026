@@ -99,14 +99,14 @@ function AccuracyTimeline({ rounds }) {
           ))}
         </div>
       </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', position: 'relative', padding: '4px 0' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', position: 'relative', padding: '4px 0', overflowX: 'auto' }}>
         {/* connector line */}
         <div style={{ position: 'absolute', left: '14px', right: '14px', top: '50%', height: '1px', background: 'rgba(255,255,255,.10)', zIndex: 0 }} />
         {rounds.map((r, i) => {
           const top3 = r.prequali?.top3_hit ?? 0;
           const dc = getDotClass(top3);
           return (
-            <div key={r.round} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer', position: 'relative', zIndex: 1 }}>
+            <div key={r.round} style={{ flex: '1 0 28px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', cursor: 'pointer', position: 'relative', zIndex: 1 }}>
               <div style={{
                 width: '28px', height: '28px', borderRadius: '50%',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -123,7 +123,7 @@ function AccuracyTimeline({ rounds }) {
         })}
         {/* Future placeholders */}
         {[...Array(Math.max(0, 8 - rounds.length))].map((_, i) => (
-          <div key={`fut-${i}`} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', position: 'relative', zIndex: 1 }}>
+          <div key={`fut-${i}`} style={{ flex: '1 0 28px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', position: 'relative', zIndex: 1 }}>
             <div style={{ width: '28px', height: '28px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '9px', fontFamily: "'Barlow Condensed', sans-serif", background: '#070707', border: '2px solid rgba(255,255,255,.055)', color: '#444' }}>
               {String(rounds.length + i + 1).padStart(2, '0')}
             </div>

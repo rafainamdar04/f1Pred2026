@@ -75,7 +75,7 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
           Sprint winner: <span style={{ color: '#F59E0B', fontWeight: 500 }}>
             {(sprintP1.driver_name || sprintP1.driver_id || '').split(' ').pop()}
           </span>
-          <span style={{ color: '#555', marginLeft: '6px' }}>+{sprintP1.points} pts</span>
+          <span style={{ color: '#555', marginLeft: '6px' }}>{sprintP1.points} pts</span>
         </div>
       )}
 
@@ -94,7 +94,7 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
                 <span style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '11px', color: i === 0 ? '#F59E0B' : '#888' }}>
                   {i + 1}. {(p.driver_name || p.driver_id || '').split(' ').pop().toUpperCase()}
                 </span>
-                <span style={{ fontSize: '9px', color: '#555' }}>+{p.points}</span>
+                <span style={{ fontSize: '9px', color: '#555' }}>{p.points} pts</span>
               </div>
             );
           })}
@@ -112,7 +112,6 @@ function CompletedRaceCard({ race, calRace, accuracy, onClick }) {
                   {i + 1}. {id.toUpperCase()}
                 </div>
               ))}
-              {ids.length === 0 && <div style={{ fontSize: '11px', color: '#444' }}>-</div>}
             </div>
           ))}
         </div>
@@ -216,9 +215,11 @@ export function Archive() {
           </div>
           <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', lineHeight: 1.8, fontFamily: "'DM Mono', monospace" }}>
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '10px' }}><SeasonSwitch /></div>
-            {completedRaces.length} / {allCalendarRaces.length} races complete<br />
-            {sprintRounds > 0 && `${sprintRounds} sprint weekends · `}
-            {overallHits !== null ? `${overallHits}/${totalPossible} top-3 hits` : 'All predictions & results'}
+            {completedRaces.length > 0
+              ? `${completedRaces.length} / ${allCalendarRaces.length} races complete`
+              : `${allCalendarRaces.length} races, none run yet`}<br />
+            {[sprintRounds > 0 && `${sprintRounds} sprint weekends`,
+              totalPossible > 0 && `${overallHits}/${totalPossible} top-3 hits`].filter(Boolean).join(' · ')}
           </div>
         </div>
 
@@ -267,7 +268,7 @@ export function Archive() {
         <div style={{ fontSize: '9px', fontWeight: 600, letterSpacing: '3px', textTransform: 'uppercase', color: '#444', marginBottom: '16px' }}>Model Predictability Leaderboard</div>
         {leaderboard.length === 0 ? (
           <div style={{ background: '#0c0c0c', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px', padding: '40px', textAlign: 'center', fontSize: '12px', color: '#444' }}>
-            No prediction history yet
+            Fills in after the first race that had a published prediction.
           </div>
         ) : (
           <div style={{ background: '#0c0c0c', border: '1px solid rgba(255,255,255,.055)', borderRadius: '3px', overflow: 'hidden' }}>

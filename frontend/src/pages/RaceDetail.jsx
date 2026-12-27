@@ -260,12 +260,12 @@ function PredCol({ title, rows, updatedAt, subtitle = null, showDelta = false, p
                 fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '14px', textAlign: 'right',
                 color: delta > 0 ? '#34d058' : delta < 0 ? '#E10600' : '#444',
               }}>
-                {delta > 0 ? `↑${delta}` : delta < 0 ? `↓${Math.abs(delta)}` : '-'}
+                {delta > 0 ? `↑${delta}` : delta < 0 ? `↓${Math.abs(delta)}` : '='}
               </div>
             ) : (
-              row.points > 0 ? (
-                <div style={{ fontSize: '10px', color: '#444', textAlign: 'right', fontFamily: "'DM Mono', monospace" }}>
-                  +{row.points}
+              !showDelta && row.points > 0 ? (
+                <div style={{ fontSize: '10px', color: '#888', textAlign: 'right', fontFamily: "'DM Mono', monospace", whiteSpace: 'nowrap' }}>
+                  {row.points} {row.points === 1 ? 'pt' : 'pts'}
                 </div>
               ) : null
             )}
@@ -424,8 +424,11 @@ export function RaceDetail() {
   const preRanks = {};
   prequali?.rows?.forEach((row, idx) => { preRanks[row.driver_id] = idx + 1; });
 
-  const postqualiRanks = {};
-  postquali?.rows?.forEach((row, idx) => { postqualiRanks[row.driver_id] = idx + 1; });
+  // the result is compared with the last prediction published before the race
+  const latestPrediction = postquali ?? prequali;
+  const latestRanks = {};
+  latestPrediction?.rows?.forEach((row, idx) => { latestRanks[row.driver_id] = idx + 1; });
+  const hasPrediction = Object.keys(latestRanks).length > 0;
 
   const actualRows = actualResult
     ? (actualResult.podium || []).map(p => ({
@@ -516,7 +519,7 @@ export function RaceDetail() {
                 }}>
                   {accuracy.hits}/3 top-3 hits{accuracy.p1_correct ? ' · P1 correct' : ''}
                 </div>
-                <div style={{ display: 'flex', gap: '10px', marginLeft: 'auto' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', marginLeft: 'auto' }}>
                   {['Predicted', 'Actual'].map((label, li) => {
                     const ids = li === 0 ? accuracy.predicted_top3 : accuracy.actual_top3;
                     return (
@@ -566,7 +569,7 @@ export function RaceDetail() {
                             <div style={{ fontSize: '9px', color: '#444' }}>{p.constructor_name || ''}</div>
                           </div>
                           <div style={{ fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 700, fontSize: '15px', color: '#F59E0B', textAlign: 'right' }}>
-                            +{p.points}
+                            {p.points} {p.points === 1 ? 'pt' : 'pts'}
                           </div>
                         </div>
                       );
@@ -587,7 +590,7 @@ export function RaceDetail() {
                   {qualifying.actual && (
                     <PredCol
                       title="Actual Qualifying"
-                      subtitle="Arrow = places gained or lost against the prediction"
+                      subtitle="Arrow = places gained or lost against the prediction, = no change"
                       rows={qualifying.actual.rows}
                       showDelta
                       preRanks={Object.fromEntries(qualifying.rows.map((row, idx) => [row.driver_id, idx + 1]))}
@@ -633,17 +636,19 @@ export function RaceDetail() {
                       title="Race · After Qualifying"
                       rows={postquali.rows ?? []}
                       updatedAt={postquali.created_at ?? null}
-                      showDelta
+                      showDelta={Object.keys(preRanks).length > 0}
                       preRanks={preRanks}
                     />
                   )}
                   {showActual && (
                     <PredCol
                       title="Actual Result"
-                      subtitle="Arrow = places gained or lost against the prediction"
+                      subtitle={hasPrediction
+                        ? `Arrow = places gained or lost against the ${postquali ? '' : 'before-qualifying '}prediction, = no change`
+                        : 'No prediction was published before this race'}
                       rows={actualRows}
-                      showDelta={Object.keys(postqualiRanks).length > 0}
-                      preRanks={postqualiRanks}
+                      showDelta={hasPrediction}
+                      preRanks={latestRanks}
                     />
                   )}
                 </div>
