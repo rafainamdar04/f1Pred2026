@@ -1,44 +1,34 @@
-# Backtest
+# Background check
 
-Each race is predicted by a model trained only on earlier races. Model settings were compared on the tuning seasons only. After qualifying, the model and its baseline both use the qualifying order (the official grid only where qualifying is missing). The official grid is a reference: it includes penalties that are not known when a live prediction is made. Regenerate with `python -m f1 backtest`.
+Regenerate with `python -m f1 backtest`.
 
-## Held out: 2025 onwards (47 races)
+## Podium model against qualifying position only
 
-| Method | Top-3 overlap | Winner correct | NDCG@10 | Mean position error |
-|---|---|---|---|---|
-| Model, before qualifying | 56.0% | 31.9% | 0.854 | 3.87 |
-| Baseline: recent points | 53.9% | 21.3% | 0.844 | 4.00 |
-| Model, after qualifying | 68.8% | 53.2% | 0.885 | 3.30 |
-| Baseline: qualifying order | 66.0% | 63.8% | 0.889 | 3.35 |
-| Reference: official grid (with penalties) | 67.4% | 66.0% | 0.888 | 3.44 |
+115 races, 2022 to 2026. Each was predicted by a model fitted only on earlier races. These are not predictions published at the time. In brackets: 95% range from resampling races.
 
-Qualifying order (starting grid used where official qualifying is missing):
+| Per race | Podium drivers correct, of 3 | Exact positions correct, of 3 | Log loss (lower is better) |
+|---|---|---|---|
+| **Podium model** | 1.98 (1.85 to 2.11) | 1.07 (0.91 to 1.23) | 1.76 (1.67 to 1.86) |
+| Qualifying position only | 1.92 (1.80 to 2.04) | 0.97 (0.83 to 1.12) | 1.95 (1.86 to 2.04) |
+| Difference | +0.06 (-0.03 to +0.16) | +0.10 (-0.07 to +0.26) | -0.19 (-0.25 to -0.13) |
 
-| Method | Top-3 overlap | Pole correct | NDCG@10 | Mean position error |
-|---|---|---|---|---|
-| Qualifying model | 52.5% | 19.1% | 0.905 | 3.03 |
-| Baseline: recent qualifying | 53.9% | 19.1% | 0.909 | 2.99 |
+Log loss is the average of minus the logarithm of the chance given to the driver who finished 1st, 2nd and 3rd. The shape of the inputs and the penalty were compared on 2022 to 2024, so those seasons flatter both methods a little.
 
-## Tuning seasons (68 races)
+## What each input adds
 
-| Method | Top-3 overlap | Winner correct | NDCG@10 | Mean position error |
-|---|---|---|---|---|
-| Model, before qualifying | 41.7% | 51.5% | 0.860 | 3.78 |
-| Baseline: recent points | 52.9% | 58.8% | 0.868 | 3.67 |
-| Model, after qualifying | 58.8% | 57.4% | 0.878 | 3.33 |
-| Baseline: qualifying order | 62.7% | 54.4% | 0.871 | 3.39 |
-| Reference: official grid (with penalties) | 64.7% | 51.5% | 0.865 | 3.51 |
+The model fitted again without one input, compared with the full model on the same races.
 
-Qualifying order (starting grid used where official qualifying is missing):
-
-| Method | Top-3 overlap | Pole correct | NDCG@10 | Mean position error |
-|---|---|---|---|---|
-| Qualifying model | 52.5% | 38.2% | 0.897 | 3.28 |
-| Baseline: recent qualifying | 57.8% | 39.7% | 0.893 | 3.32 |
+| Input removed | Change in log loss (+ = worse) | Change in podium drivers correct |
+|---|---|---|
+| Qualifying position | +0.124 (+0.071 to +0.183) | -0.08 (-0.15 to -0.01) |
+| Gap to pole | -0.008 (-0.027 to +0.006) | +0.03 (-0.01 to +0.08) |
+| Driver form | +0.040 (+0.017 to +0.061) | -0.05 (-0.11 to +0.01) |
+| Team form | +0.004 (-0.016 to +0.024) | -0.01 (-0.07 to +0.05) |
+| Qualifying surprise | -0.002 (-0.009 to +0.005) | +0.00 (-0.05 to +0.05) |
 
 ## Championship forecasts
 
-Chance given to the eventual champion at four points of each season, on official points (Grand Prix plus sprint). The simulator was tuned on 2022-2024, so only later seasons are a fair test, and one title a year is far too few to prove calibration. Driver scores are averaged over 20 versions of the model. No favourite is named when the top two are within 10 percentage points.
+Chance given to the eventual champion at four points of each season, on official points (Grand Prix plus sprint). The simulator was tuned on 2022-2024, and all these seasons have been explored since, so 2027 is the only untouched test. One title a year is far too few to prove calibration. Driver scores are averaged over 20 versions of the model. No favourite is named when the top two are within 10 percentage points.
 
 | Season | After race | Title | Champion | Chance given | Forecast favourite |
 |---|---|---|---|---|---|
