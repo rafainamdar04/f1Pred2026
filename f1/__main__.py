@@ -13,6 +13,33 @@ from datetime import datetime, timezone
 from f1 import backtest, checks, data, model, publish, schedule, title
 
 
+README_MARKS = ("<!-- results:start -->", "<!-- results:end -->")
+
+
+def readme_results(summary: dict) -> str:
+    """The README's results table: held-out seasons only, from the same summary as docs/backtest.md."""
+    years = ", ".join(str(y) for y in summary["held_out_years"])
+    lines = [f"Backtest on held-out seasons ({years}, {summary['held_out_races']} races). These are past races replayed "
+             "in order, not predictions published at the time.", "",
+             "| Predicting | Method | Top-3 overlap | Winner / pole correct | NDCG@10 | Mean position error |",
+             "|---|---|---|---|---|---|"]
+    for stage, method, model_id in (("Race, before qualifying", "**Model**", "prequali"), ("", "Recent points", "form_baseline"),
+                                    ("Race, after qualifying", "**Model**", "postquali"), ("", "Starting grid", "grid_baseline"),
+                                    ("Qualifying", "**Model**", "qualifying"), ("", "Recent qualifying", "quali_form_baseline")):
+        m = summary["held_out"][model_id]
+        lines.append(f"| {stage} | {method} | {m['top3_hit']:.1%} | {m['p1_hit']:.1%} | {m['ndcg']:.3f} | {m['mae']:.2f} |")
+    return "\n".join(lines)
+
+
+def update_readme(summary: dict) -> None:
+    path = data.ROOT / "README.md"
+    text = path.read_text(encoding="utf-8")
+    start, end = README_MARKS
+    if start in text and end in text:
+        head, tail = text.split(start)[0], text.split(end)[1]
+        data.write_text(path, f"{head}{start}\n{readme_results(summary)}\n{end}{tail}")
+
+
 def report(scores=None) -> None:
     results = data.load_results()
     summary = backtest.summarise(backtest.walk_forward(results) if scores is None else scores)
@@ -49,6 +76,7 @@ def report(scores=None) -> None:
     out = data.ROOT / "docs" / "backtest.md"
     out.parent.mkdir(exist_ok=True)
     out.write_text("\n".join(lines), encoding="utf-8")
+    update_readme(summary)
     print("\n".join(lines))
 
 
