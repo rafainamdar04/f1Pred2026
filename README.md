@@ -36,7 +36,7 @@ Backtest on held-out seasons (2025, 2026, 47 races). These are past races replay
 |  | Recent qualifying | 53.9% | 19.1% | 0.909 | 2.99 |
 <!-- results:end -->
 
-After qualifying, the fair baseline is the qualifying order, because penalties are not known yet. It is hard to beat: the model is only slightly closer on average position and worse at naming the winner. Simple recent form is about as good as the qualifying model. The [full backtest](docs/backtest.md) also has the tuning seasons, where the model loses to recent points before qualifying.
+After qualifying, the fair baseline is the qualifying order, because penalties are not known yet. It is hard to beat: the model is only slightly closer on average position and worse at naming the winner. Simple recent form is about as good as the qualifying model. The [full backtest](docs/backtest.md) also has the tuning seasons, where the model loses to recent points before qualifying. The [data exploration notebook](notebooks/eda.ipynb) shows where any gain over the qualifying order could come from.
 
 ## What was wrong in the first version
 
