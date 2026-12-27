@@ -374,7 +374,8 @@ class Site:
         self.write("metrics", self.metrics(results, scores))
         return drivers, constructors
 
-    def build(self, scores: pd.DataFrame | None = None) -> None:
+    def build(self, scores: pd.DataFrame | None = None, charts: dict | None = None) -> None:
+        """`charts` is the exploratory chart data. Without it, the published copy is kept."""
         if scores is None:
             scores = backtest.walk_forward(self.results)
         self.make_predictions()
@@ -382,7 +383,9 @@ class Site:
         drivers, constructors = self.pages(scores)
         self.write("title-forecast", self.title_forecast(drivers, constructors))
         self.write("backtest", backtest.summarise(scores))  # same numbers as docs/backtest.md
-        if "eda" in self.existing():  # past seasons only, written by `python -m f1 eda`, so it is carried over
+        if charts is not None:
+            self.write("eda", charts)
+        elif "eda" in self.existing():
             self.files["eda"] = self.existing()["eda"]
         upcoming = self.next_race()
         if upcoming:

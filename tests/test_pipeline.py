@@ -516,4 +516,6 @@ def test_publishing_keeps_the_eda_charts(sandbox, tmp_path, scores):
     site.make_predictions = lambda: None
     site.build(scores)
     assert read(out, "eda") == {"kept": 1}
+    site.build(scores, charts={"new": 2})  # what the update job does
+    assert read(out, "eda") == {"new": 2}
     assert read(out, "title-forecast")["season"] == 2027

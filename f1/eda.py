@@ -1,7 +1,10 @@
-"""Exploratory charts on 2021-2026: `python -m f1 eda` writes them to frontend/public/api/eda.json.
+"""Exploratory charts on 2021-2026, written to frontend/public/api/eda.json.
+
+The hourly GitHub job (`python -m f1 update`) writes the published copy, because model output
+differs slightly between computers. `python -m f1 eda` rebuilds only this file.
 
 Part A asks what, besides the qualifying position, goes with a podium. Part B looks at the
-championships. notebooks/eda.ipynb draws the same data. The 2027 title chances are not copied
+championships. notebooks/eda.ipynb reads the file and never writes it. The 2027 title chances are not copied
 here: that chart points at title-forecast.json, which is rebuilt after every race.
 """
 from __future__ import annotations
@@ -215,7 +218,11 @@ def build(frame: pd.DataFrame, results: pd.DataFrame) -> dict:
         "leader_wins": leader_wins(results), "title_chances": title_chances()}}
 
 
-def write(path: Path = OUT) -> dict:
-    payload = build(load_frame(), data.load_results())
-    data.write_text(path, json.dumps(payload, ensure_ascii=False, allow_nan=False))
-    return payload
+def payload(results: pd.DataFrame | None = None) -> dict:
+    results = data.load_results() if results is None else results
+    results = results[results.season.isin(SEASONS)]
+    return build(load_frame(results), results)
+
+
+def write(path: Path = OUT) -> None:
+    data.write_text(path, json.dumps(payload(), ensure_ascii=False, allow_nan=False))

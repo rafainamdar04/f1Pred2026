@@ -63,7 +63,7 @@ I rebuilt it as a walk-forward pipeline. Features are updated only after a race 
 pip install -r requirements-dev.txt
 python -m pytest             # includes the leakage test
 python -m f1 backtest        # rewrite docs/backtest.md and the table above
-python -m f1 eda             # chart data for the site and the notebook, 2021 to 2026
+python -m f1 eda             # rebuild only the chart data the notebook reads (update does this too)
 python -m f1 update          # download, check, predict, rebuild the site data
 cd frontend && npm ci && npm run dev
 ```

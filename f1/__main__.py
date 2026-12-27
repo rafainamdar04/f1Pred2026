@@ -3,7 +3,7 @@
 update: sync the calendar, download what is missing, check it, rebuild the site.
 Exit codes: 0 fine; 1 published, but results are overdue; 2 data failed a check,
 nothing published.
-eda: rebuild the exploratory charts' data (2021-2026) for the site and the notebook.
+eda: rebuild only the exploratory charts' data (2021-2026). `update` does this too.
 """
 from __future__ import annotations
 
@@ -144,7 +144,7 @@ def update(now: datetime | None = None) -> int:
         _output(commit=False)
         return 2
     scores = backtest.walk_forward(table)  # shared by the site and the report
-    publish.Site(now).build(scores)
+    publish.Site(now).build(scores, charts=eda.payload(table))
     report(scores)
     _record(table, now, confirmed)
     _output(commit=True)
