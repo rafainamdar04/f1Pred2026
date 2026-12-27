@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from f1 import backtest, checks, data, due, model, publish, schedule, title
+from f1 import backtest, checks, data, due, eda, model, publish, schedule, title
 
 PRESEASON = datetime(2026, 12, 26, tzinfo=timezone.utc)
 
@@ -476,3 +476,44 @@ def test_rehearsal_of_the_first_three_rounds_of_2027(sandbox, tmp_path, monkeypa
     predict(start + timedelta(hours=6))
     assert {name: content for name, content in files().items() if name in frozen} == frozen
     assert len(frozen) == 9
+
+
+def test_eda_chart_data():
+    results = data.load_results()
+    results = results[results.season.isin(eda.SEASONS)]
+    frame = model.build_features(results)
+    frame["quali_surprise"] = frame.quali_position.rank() % 17 - 8  # stands in for the slow out-of-sample forecast
+    charts = eda.build(eda.prepare(frame), results)["charts"]
+    json.dumps(charts, allow_nan=False)
+    races = results[results.session == "R"]
+    assert charts["podium_by_qualifying"]["races"] == races.groupby(["season", "round"]).ngroups
+    table = charts["podium_by_qualifying"]["data"]
+    assert sum(r["podium"] * r["drivers"] for r in table) == pytest.approx((races.finish <= 3).sum(), abs=1)
+
+    # champions and leaders, worked out separately from the chart code
+    official = results[results.session.isin(["R", "S"])]
+    for kind, column in eda.KINDS.items():
+        won = 0
+        for season in charts["champion_gap"]["data"][kind]:
+            year = official[official.season == season["season"]]
+            total = year.groupby(column).points.sum().sort_values(ascending=False)
+            assert season["champion"] == total.index[0]
+            assert season["final_gap"] == pytest.approx(total.iloc[0] - total.iloc[1])
+            half = year[year["round"] <= sorted(year["round"].unique())[int(year["round"].nunique() * 0.5) - 1]]
+            won += half.groupby(column).points.sum().idxmax() == total.index[0]
+        row = next(r for r in charts["leader_wins"]["data"][kind] if r["after"] == "50%")
+        assert (row["won"], row["of"]) == (won, 6)
+
+    # the 2027 chances must come from the live forecast, never from a copy
+    assert charts["title_chances"]["live"] == "title-forecast" and "data" not in charts["title_chances"]
+
+
+def test_publishing_keeps_the_eda_charts(sandbox, tmp_path, scores):
+    out = tmp_path / "api"
+    out.mkdir()
+    (out / "eda.json").write_text('{"kept": 1}', encoding="utf-8")
+    site = publish.Site(PRESEASON, out, tmp_path / "pred")
+    site.make_predictions = lambda: None
+    site.build(scores)
+    assert read(out, "eda") == {"kept": 1}
+    assert read(out, "title-forecast")["season"] == 2027

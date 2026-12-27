@@ -1,8 +1,9 @@
-"""python -m f1 [update|ingest|publish|backtest]
+"""python -m f1 [update|ingest|publish|backtest|eda]
 
 update: sync the calendar, download what is missing, check it, rebuild the site.
 Exit codes: 0 fine; 1 published, but results are overdue; 2 data failed a check,
 nothing published.
+eda: rebuild the exploratory charts' data (2021-2026) for the site and the notebook.
 """
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ import os
 import sys
 from datetime import datetime, timezone
 
-from f1 import backtest, checks, data, model, publish, schedule, title
+from f1 import backtest, checks, data, eda, model, publish, schedule, title
 
 
 README_MARKS = ("<!-- results:start -->", "<!-- results:end -->")
@@ -153,7 +154,7 @@ def update(now: datetime | None = None) -> int:
 
 
 def main(command: str = "update") -> int:
-    if command not in ("update", "ingest", "publish", "backtest"):
+    if command not in ("update", "ingest", "publish", "backtest", "eda"):
         print(__doc__)
         return 2
     if command == "update":
@@ -164,6 +165,8 @@ def main(command: str = "update") -> int:
         publish.Site().build()
     if command == "backtest":
         report()
+    if command == "eda":
+        eda.write()
     return 0
 
 
