@@ -26,7 +26,7 @@ function AlphaPanel({ alpha, rounds }) {
   const qualiPct = (alpha * 100).toFixed(0);
   const driversScored = rounds.length > 0 ? 22 : 0;
 
-  const verdict = `The post-qualifying model gets ${qualiPct}% of its split gain from grid position and qualifying gap, and ${histPct}% from form, team and circuit history. Before qualifying it uses history only.`;
+  const verdict = `The post-qualifying model gets ${qualiPct}% of its split gain from qualifying position and time gap, and ${histPct}% from form, team and circuit history. Before qualifying it uses history only.`;
 
   return (
     <div className="m-stack" style={{
@@ -180,13 +180,14 @@ const METRICS = [
 
 const COMPARISONS = [
   { title: 'Race, before qualifying', model: 'prequali', modelLabel: 'Model', baseline: 'form_baseline', baselineLabel: 'Recent points' },
-  { title: 'Race, after qualifying', model: 'postquali', modelLabel: 'Model', baseline: 'grid_baseline', baselineLabel: 'Starting grid' },
+  { title: 'Race, after qualifying', model: 'postquali', modelLabel: 'Model', baseline: 'quali_order_baseline', baselineLabel: 'Qualifying order', reference: 'grid_baseline', referenceLabel: 'Official grid' },
   { title: 'Qualifying order', model: 'qualifying', modelLabel: 'Qualifying model', baseline: 'quali_form_baseline', baselineLabel: 'Recent qualifying form', first: 'Pole correct', quali: true },
 ];
 
 function ComparisonTable({ comparison, scores }) {
   const model = scores[comparison.model];
   const baseline = scores[comparison.baseline];
+  const reference = scores[comparison.reference];
   if (!model || !baseline) return null;
   const th = { fontSize: '8px', letterSpacing: '1.5px', textTransform: 'uppercase', color: '#888', padding: '10px 12px', fontWeight: 600, background: '#101010', borderBottom: '1px solid rgba(255,255,255,.055)' };
   const td = { padding: '10px 12px', fontSize: '12px', color: '#888', borderBottom: '1px solid rgba(255,255,255,.025)' };
@@ -201,6 +202,7 @@ function ComparisonTable({ comparison, scores }) {
             <th style={{ ...th, textAlign: 'left' }}>Metric</th>
             <th style={{ ...th, textAlign: 'right' }}>{comparison.modelLabel}</th>
             <th style={{ ...th, textAlign: 'right' }}>{comparison.baselineLabel}</th>
+            {reference && <th style={{ ...th, textAlign: 'right' }}>{comparison.referenceLabel}*</th>}
           </tr>
         </thead>
         <tbody>
@@ -211,6 +213,7 @@ function ComparisonTable({ comparison, scores }) {
                 <td style={td}>{key === 'p1_hit' && comparison.first ? comparison.first : label}</td>
                 <td style={{ ...td, ...num, color: diff > 0 ? '#34d058' : diff < 0 ? '#E10600' : '#dedede' }}>{fmt(model[key])}</td>
                 <td style={{ ...td, ...num, color: '#dedede' }}>{fmt(baseline[key])}</td>
+                {reference && <td style={{ ...td, ...num }}>{fmt(reference[key])}</td>}
               </tr>
             );
           })}
@@ -234,6 +237,7 @@ function BacktestComparison() {
       <div style={{ fontSize: '12px', lineHeight: 1.7, color: '#888', marginBottom: '24px', maxWidth: '720px' }}>
         These are past races replayed in order, each predicted by a model trained only on earlier races. They were not published
         before those races. Green means the model beat the simple method, red means it lost. Lower is better for position error, higher for the rest.
+        <br />* The official grid is for reference only. It includes penalties, which are not known when a live prediction is made. The colours compare with the qualifying order.
       </div>
       {groups.map(({ key, title, note }) => (
         <div key={key} style={{ marginBottom: '28px' }}>

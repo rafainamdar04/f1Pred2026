@@ -54,6 +54,32 @@ def test_a_race_never_sees_its_own_or_later_results():
     pd.testing.assert_frame_equal(before, features_for(changed, 2024, 10))
 
 
+def test_race_model_and_baseline_use_qualifying_order_not_the_official_grid():
+    results = data.load_results()
+    results = results[(results.season == 2026) & (results.session == "R") & (results["round"] <= 3)].copy()
+    before = model.build_features(results)
+    known = before.quali_pos.notna()
+    assert (before.quali_position[known] == before.quali_pos[known]).all()
+    assert (~known).any() and (before.quali_position[~known] == before.grid[~known]).all()  # fallback
+    penalties = results.copy()
+    penalties.loc[penalties.quali_pos.notna(), "grid"] = 22
+    after = model.build_features(penalties)
+    assert "grid" not in model.POST_FEATURES
+    columns = sorted({*model.POST_FEATURES, "quali_position"} - {"expected_quali", "quali_surprise"})
+    pd.testing.assert_frame_equal(before[columns], after[columns])
+
+
+def test_ties_are_not_broken_by_the_result():
+    results = data.load_results()
+    results = results[(results.season == 2026) & (results["round"] <= 3)]
+    frame = model.build_features(results)
+    shuffled = model.build_features(results.sample(frac=1, random_state=1))
+    columns = ["season", "round", "driver_id", *model.BASE_FEATURES]
+    pd.testing.assert_frame_equal(frame[columns], shuffled[columns])
+    tied = frame[frame["round"] == 1].assign(form=0.0)
+    assert backtest.baseline_order(tied, "form", ascending=False) == sorted(tied.driver_id)
+
+
 def test_preseason_site(sandbox, tmp_path, scores):
     out = tmp_path / "api"
     publish.Site(PRESEASON, out, tmp_path / "pred").build(scores)
@@ -70,8 +96,8 @@ def test_preseason_site(sandbox, tmp_path, scores):
     summary = read(out, "backtest")
     assert summary == backtest.summarise(scores)
     assert summary["held_out_years"] == [2025, 2026]
-    assert set(summary["held_out"]) == {"prequali", "form_baseline", "postquali", "grid_baseline",
-                                        "qualifying", "quali_form_baseline"}
+    assert set(summary["held_out"]) == {"prequali", "form_baseline", "postquali", "quali_order_baseline",
+                                        "grid_baseline", "qualifying", "quali_form_baseline"}
     qualifying = read(out, "predictions/1/qualifying")
     assert len(qualifying["rows"]) == 22 and qualifying["actual"] is None
     forecast = read(out, "title-forecast")

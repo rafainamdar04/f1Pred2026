@@ -24,7 +24,8 @@ def readme_results(summary: dict) -> str:
              "| Predicting | Method | Top-3 overlap | Winner / pole correct | NDCG@10 | Mean position error |",
              "|---|---|---|---|---|---|"]
     for stage, method, model_id in (("Race, before qualifying", "**Model**", "prequali"), ("", "Recent points", "form_baseline"),
-                                    ("Race, after qualifying", "**Model**", "postquali"), ("", "Starting grid", "grid_baseline"),
+                                    ("Race, after qualifying", "**Model**", "postquali"), ("", "Qualifying order", "quali_order_baseline"),
+                                    ("", "Official grid, for reference", "grid_baseline"),
                                     ("Qualifying", "**Model**", "qualifying"), ("", "Recent qualifying", "quali_form_baseline")):
         m = summary["held_out"][model_id]
         lines.append(f"| {stage} | {method} | {m['top3_hit']:.1%} | {m['p1_hit']:.1%} | {m['ndcg']:.3f} | {m['mae']:.2f} |")
@@ -45,9 +46,12 @@ def report(scores=None) -> None:
     summary = backtest.summarise(backtest.walk_forward(results) if scores is None else scores)
     lines = ["# Backtest", "",
              "Each race is predicted by a model trained only on earlier races. Model settings were compared on "
-             "the tuning seasons only. Regenerate with `python -m f1 backtest`.", ""]
+             "the tuning seasons only. After qualifying, the model and its baseline both use the qualifying order "
+             "(the official grid only where qualifying is missing). The official grid is a reference: it includes "
+             "penalties that are not known when a live prediction is made. Regenerate with `python -m f1 backtest`.", ""]
     names = {"prequali": "Model, before qualifying", "form_baseline": "Baseline: recent points",
-             "postquali": "Model, after qualifying", "grid_baseline": "Baseline: starting grid"}
+             "postquali": "Model, after qualifying", "quali_order_baseline": "Baseline: qualifying order",
+             "grid_baseline": "Reference: official grid (with penalties)"}
     for key, heading in (("held_out", f"Held out: {summary['held_out_seasons']} ({summary['held_out_races']} races)"),
                        ("tuning", f"Tuning seasons ({summary['tuning_races']} races)")):
         lines += [f"## {heading}", "", "| Method | Top-3 overlap | Winner correct | NDCG@10 | Mean position error |",

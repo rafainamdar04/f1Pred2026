@@ -81,9 +81,20 @@ export function Method() {
             ['Circuit history', 'whether the driver tends to do better or worse than usual at this track.'],
             ['Experience', 'how many races the driver has in the data.'],
             ['Expected qualifying position', 'the output of stage 1, used by both race models.'],
-            ['After qualifying only', 'the grid position, the gap to pole, and the difference between expected and real qualifying.'],
+            ['After qualifying only', 'the qualifying position, the gap to pole, and the difference between expected and real qualifying.'],
           ]} />
           <p>The reasons shown when you hover over a driver on a race page are the three inputs that moved that driver most compared with the rest of the field.</p>
+        </Section>
+
+        <Section title="Qualifying order, not the official grid">
+          <p>
+            Penalties can move a driver down the official starting grid after qualifying. When the race prediction is made, only the
+            qualifying order is known. So the model is trained, tested and used live on the qualifying order, and the simple method it is
+            compared with uses that same order. The official grid is used only for the few drivers who have no qualifying position.
+          </p>
+          <p>
+            The Model page also shows the official grid as a second comparison. It is labelled separately because it contains information a live prediction would not have.
+          </p>
         </Section>
 
         <Section title="Keeping future results out">
@@ -112,7 +123,7 @@ export function Method() {
           <p>
             The rest of the season is simulated {forecast ? forecast.simulations.toLocaleString('en-GB') : 'thousands of'} times, starting from the current points.
             Each remaining race and sprint gets a random finishing order in which stronger drivers are more likely to be ahead.
-            Strength comes from a version of the model that ignores the circuit and the grid.
+            Strength comes from a version of the model that ignores the circuit and qualifying.
           </p>
           <p>
             Every simulated season also gives each team and driver a random shift in form, because the order today may not last.
@@ -122,7 +133,7 @@ export function Method() {
 
         <Section title="Known limits">
           <List items={[
-            ['Grid penalties', 'the live prediction uses qualifying position as the grid. The backtest uses the real starting grid, penalties included, so it has slightly better information than a live prediction.'],
+            ['Grid penalties', 'penalties are not known to the model, so a driver who qualifies well but starts further back will be predicted too high.'],
             ['Missing inputs', 'weather, tyres, practice sessions and car reliability are not used.'],
             ['Late data', 'if qualifying results arrive after the race starts, there is no second race prediction.'],
             ['Few races', 'a season has about two dozen races, so small differences between methods can be noise. Training on a different computer also shifts the scores slightly.'],

@@ -78,7 +78,7 @@ class Site:
             rows = [{**d} for d in self.season["drivers"]]
         else:
             rows = [{"driver_id": q.driver_id, "constructor_id": q.constructor_id, "driver_name": q.driver_name,
-                     "grid": q.position, "quali_pos": q.position, "quali_gap": q.quali_gap} for q in quali.itertuples()]
+                     "quali_pos": q.position, "quali_gap": q.quali_gap} for q in quali.itertuples()]
         return pd.DataFrame(rows).assign(season=self.year, round=race["round"], circuit_id=race["circuit_id"],
                                          race_name=race["name"], session="R")
 
@@ -100,7 +100,7 @@ class Site:
 
         if before_quali:
             past, field = frame_for(self.entry_list(race, quali.iloc[0:0]))
-            booster = model.train(past, model.Q_FEATURES, target="quali_result")
+            booster = model.train(past, model.Q_FEATURES, target="quali_position")
             self.save(race, "qualifying", model.predict(booster, field, model.Q_FEATURES), 0.0)
             booster = model.train(past, model.PRE_FEATURES)
             self.save(race, "prequali", model.predict(booster, field, model.PRE_FEATURES), 0.0)
@@ -110,7 +110,7 @@ class Site:
             if frozen:  # the surprise is measured against the forecast that was published
                 ranks = {r["driver_id"]: i for i, r in enumerate(frozen["rows"], 1)}
                 field["expected_quali"] = field.driver_id.map(ranks).astype(float)
-                field["quali_surprise"] = field.expected_quali - field.quali_result
+                field["quali_surprise"] = field.expected_quali - field.quali_position
             booster = model.train(past, model.POST_FEATURES)
             self.save(race, "postquali", model.predict(booster, field, model.POST_FEATURES), model.quali_weight(booster))
 

@@ -49,10 +49,11 @@ def walk_forward(results: pd.DataFrame, objective: str = model.OBJECTIVE) -> pd.
         }
         booster = model.train(past, model.POST_FEATURES, objective)
         orders["postquali"] = model.predict(booster, race, model.POST_FEATURES).driver_id.tolist()
-        orders["grid_baseline"] = baseline_order(race, "grid", ascending=True)
-        quali = race.dropna(subset=["quali_result"])
+        orders["quali_order_baseline"] = baseline_order(race, "quali_position", ascending=True)  # known before the race
+        orders["grid_baseline"] = baseline_order(race, "grid", ascending=True)  # includes penalties a live prediction can't know
+        quali = race.dropna(subset=["quali_position"])
         if len(quali) >= 10 and quali.expected_quali.notna().any():
-            actual = dict(zip(quali.driver_id, quali.quali_result))
+            actual = dict(zip(quali.driver_id, quali.quali_position))
             for name, column in (("qualifying", "expected_quali"), ("quali_form_baseline", "driver_quali_form")):
                 out.append({"season": int(season), "round": int(rnd), "model": name, "quali_weight": 0.0,
                             **score(baseline_order(race, column, ascending=True), actual)})

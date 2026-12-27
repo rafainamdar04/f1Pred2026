@@ -16,7 +16,7 @@ import xgboost as xgb
 
 BASE_FEATURES = ["driver_form", "driver_points_form", "team_form", "team_points_form",
                  "circuit_affinity", "quali_form", "experience"]
-QUALI_FEATURES = ["grid", "quali_gap"]
+QUALI_FEATURES = ["quali_position", "quali_gap"]
 # stage 1: predicts the qualifying order
 Q_FEATURES = ["driver_quali_form", "team_quali_form", "circuit_quali_affinity", "quali_form",
               "driver_points_form", "team_points_form", "experience"]
@@ -59,13 +59,18 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
     """Feature rows for every race entry, plus rows for an `upcoming` race.
 
     `upcoming` needs season, round, circuit_id, driver_id, constructor_id and may
-    carry grid and quali_gap (after qualifying). It must be later than all results.
+    carry quali_pos and quali_gap (after qualifying). It must be later than all results.
+
+    The race models see `quali_position`, never the official grid: penalties are only
+    applied to the grid later, so a live prediction could not know them.
     """
     races = results[results.session == "R"]
     if "quali_pos" not in races:
         races = races.assign(quali_pos=np.nan)
     if upcoming is not None:
         races = pd.concat([races, upcoming], ignore_index=True)
+    # results are stored in finishing order, so a stable sort would break ties by the result itself
+    races = races.sort_values(["season", "round", "driver_id"], kind="stable", ignore_index=True)
     drivers = defaultdict(lambda: {"finish": [], "points": [], "gap": [], "quali": [], "circuit": defaultdict(list),
                                    "circuit_quali": defaultdict(list)})
     teams = defaultdict(lambda: {"finish": [], "points": [], "quali": []})
@@ -88,7 +93,7 @@ def build_features(results: pd.DataFrame, upcoming: pd.DataFrame | None = None) 
                 "team_quali_form": _ewm(t["quali"]),
                 "circuit_quali_affinity": float(np.mean(seen_quali)) if seen_quali else np.nan,
                 # official qualifying position when known, otherwise the starting grid
-                "quali_result": _first_number(entry.get("quali_pos"), entry.get("grid")),
+                "quali_position": _first_number(entry.get("quali_pos"), entry.get("grid")),
             })
         # history is updated only after the whole race has been featurised
         for team_id, group in race.groupby("constructor_id"):
@@ -133,11 +138,11 @@ def add_expected_quali(frame: pd.DataFrame) -> pd.DataFrame:
     for i, ((season, rnd), race) in enumerate(frame.groupby(["season", "round"], sort=True)):
         if i < WARMUP:
             continue
-        booster = train(before(frame, season, rnd), Q_FEATURES, target="quali_result")
+        booster = train(before(frame, season, rnd), Q_FEATURES, target="quali_position")
         order = predict(booster, race, Q_FEATURES).driver_id
         ranks = {driver: position for position, driver in enumerate(order, 1)}
         frame.loc[race.index, "expected_quali"] = race.driver_id.map(ranks).astype(float)
-    frame["quali_surprise"] = frame.expected_quali - frame.quali_result
+    frame["quali_surprise"] = frame.expected_quali - frame.quali_position
     return frame
 
 

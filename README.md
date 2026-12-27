@@ -4,7 +4,7 @@ Predicts the finishing order of every Formula 1 Grand Prix, before and after qua
 
 **Live site:** https://frontend-pearl-chi-56.vercel.app/ (unofficial fan project, not affiliated with Formula 1)
 
-**Question:** can a learned ranking model beat the obvious guesses, such as "they finish where they start"?
+**Question:** how much can a predictor improve on the starting grid when predicting an F1 race?
 
 ```mermaid
 flowchart LR
@@ -27,15 +27,16 @@ Backtest on held-out seasons (2025, 2026, 47 races). These are past races replay
 
 | Predicting | Method | Top-3 overlap | Winner / pole correct | NDCG@10 | Mean position error |
 |---|---|---|---|---|---|
-| Race, before qualifying | **Model** | 54.6% | 34.0% | 0.854 | 3.92 |
+| Race, before qualifying | **Model** | 56.0% | 31.9% | 0.854 | 3.87 |
 |  | Recent points | 53.9% | 21.3% | 0.844 | 4.00 |
-| Race, after qualifying | **Model** | 70.2% | 55.3% | 0.887 | 3.30 |
-|  | Starting grid | 67.4% | 66.0% | 0.888 | 3.44 |
-| Qualifying | **Model** | 51.8% | 19.1% | 0.905 | 3.03 |
+| Race, after qualifying | **Model** | 68.8% | 53.2% | 0.885 | 3.30 |
+|  | Qualifying order | 66.0% | 63.8% | 0.889 | 3.35 |
+|  | Official grid, for reference | 67.4% | 66.0% | 0.888 | 3.44 |
+| Qualifying | **Model** | 52.5% | 19.1% | 0.905 | 3.03 |
 |  | Recent qualifying | 53.9% | 19.1% | 0.909 | 2.99 |
 <!-- results:end -->
 
-After qualifying, the starting grid is a hard baseline: the model is closer on average position but worse at naming the winner. Simple recent form is about as good as the qualifying model. The [full backtest](docs/backtest.md) also has the tuning seasons, where the model loses to recent points before qualifying.
+After qualifying, the fair baseline is the qualifying order, because penalties are not known yet. It is hard to beat: the model is only slightly closer on average position and worse at naming the winner. Simple recent form is about as good as the qualifying model. The [full backtest](docs/backtest.md) also has the tuning seasons, where the model loses to recent points before qualifying.
 
 ## What was wrong in the first version
 
@@ -49,7 +50,7 @@ I rebuilt it as a walk-forward pipeline. Features are updated only after a race 
 ## Limits
 
 - There are few races, so small differences can be noise. The same code on a different computer builds slightly different trees and can move "winner correct" by a race or two.
-- Live predictions use qualifying position as the grid. The backtest uses the real grid, including penalties, so it has slightly better information.
+- Predictions use the qualifying order, in the backtest and live. Grid penalties are not known to the model, so the official grid is shown only as a reference.
 - Weather, tyres, practice and reliability are not used.
 - The title forecast was tuned on three seasons, so its percentages are rough.
 - The 2026 predictions shown on the site were published by the first version.
