@@ -1,8 +1,5 @@
 export const surname = (id) => (id || '').split('_').pop().toUpperCase();
 export const pct = (v) => (v === 0 ? '0%' : v < 0.01 ? '<1%' : v > 0.99 && v < 1 ? '>99%' : `${Math.round(v * 100)}%`);
-export const signed = (v, digits = 2) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(digits)}`;
-export const gp = (name) => (name || '').replace('Grand Prix', 'GP');
-export const fmtDate = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
 export const fmtTime = (d) => `${new Date(d).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'UTC' })} UTC`;
 
 const HOUR = 3600000;

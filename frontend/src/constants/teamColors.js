@@ -14,22 +14,6 @@ export const TEAM_COLORS = {
   'Cadillac': '#C0A060',
 };
 
-export const TEAM_ABBR = {
-  'Mercedes': 'MER',
-  'Ferrari': 'FER',
-  'McLaren': 'MCL',
-  'Red Bull Racing': 'RBR',
-  'Alpine': 'ALP',
-  'Haas': 'HAA',
-  'Haas F1 Team': 'HAA',
-  'Williams': 'WIL',
-  'Aston Martin': 'AMR',
-  'Racing Bulls': 'RB',
-  'RB': 'RB',
-  'Audi': 'AUD',
-  'Cadillac': 'CAD',
-};
-
 export function getTeamColor(name) {
   if (!name) return '#444';
   if (TEAM_COLORS[name]) return TEAM_COLORS[name];
@@ -46,10 +30,4 @@ export function getTeamColor(name) {
   if (l.includes('audi') || l.includes('sauber') || l.includes('alfa romeo')) return '#BB0000';
   if (l.includes('cadillac') || l.includes('andretti')) return '#C0A060';
   return '#444';
-}
-
-export function getTeamAbbr(name) {
-  if (!name) return '???';
-  if (TEAM_ABBR[name]) return TEAM_ABBR[name];
-  return name.slice(0, 3).toUpperCase();
 }

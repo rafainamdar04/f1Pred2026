@@ -1,48 +1,38 @@
 # Python
 .venv/
 __pycache__/
-**/__pycache__/
-*.pyc
-*.pyo
-*.pyd
+*.py[cod]
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.ipynb_checkpoints/
 
-# Env files — keep examples, ignore real secrets
+# Env files: never commit secrets
 .env
 .env.*
 !.env.example
-!frontend/.env.example
 
-# Data outputs (mounted as volumes in prod)
+# Outputs of the old pipeline. The project's data lives in data_ref/.
 /data/
 /models/
-
-# Logs and databases
-*.log
-*.sqlite
 *.db
+*.sqlite
 
-# Node
+# Frontend
 node_modules/
-frontend/node_modules/
-
-# Build artifacts
-build/
 dist/
-frontend/dist/
+.vite/
 *.tsbuildinfo
 .eslintcache
-.vite/
 
-# Jupyter
-.ipynb_checkpoints/
+# Local tools
+.claude/
+.vercel/
+.vscode/
+.idea/
 
-# OS
+# Logs, temporary files and OS clutter
+*.log
+*.tmp
 .DS_Store
 Thumbs.db
-
-# AI tooling
-.claude/
-.vercel
