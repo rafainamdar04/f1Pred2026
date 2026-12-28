@@ -1,26 +1,80 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@300;400;600;700;800;900&family=DM+Sans:opsz,wght@9..40,300;9..40,400;9..40,500;9..40,600&family=DM+Mono:wght@400;500&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@400;500;600;700&family=Montserrat:wght@300;400;500;600&family=Unbounded:wght@600;700;800&display=swap');
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/* Inline styles carry the design. This file holds only what they cannot: states, keyframes and media queries. */
 *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
 html { font-size: 16px; }
 body {
   background: #070707;
   color: #dedede;
-  font-family: 'DM Sans', sans-serif;
+  font-family: 'Montserrat', sans-serif;
+  font-weight: 300;
+  line-height: 1.5;
   min-height: 100vh;
   overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
 }
-::-webkit-scrollbar { width: 3px; height: 3px; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,.10); border-radius: 2px; }
+a { color: #fff; text-decoration: underline; text-underline-offset: .2em; text-decoration-thickness: 1px; }
+a:hover { color: #ff8078; }
+button:focus-visible, a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
 
-@media (max-width: 720px) {
-  .m-stack { grid-template-columns: minmax(0, 1fr) !important; gap: 24px !important; }
-  .m-two { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .m-wrap { padding: 0 20px !important; }
-  .m-nav { padding: 0 12px !important; }
-  .m-hide { display: none !important; }
+.nav a { color: #c9c9c9; text-decoration: none; }
+.nav a:hover { color: #fff; }
+.nav a[aria-current] { color: #fff; text-decoration: underline; text-decoration-color: #E10600; text-decoration-thickness: 3px; text-underline-offset: .5em; }
+
+/* Split-flap tiles */
+.flap { position: relative; display: block; width: .72em; height: 1.16em; perspective: 4em; }
+.half { position: absolute; left: 0; right: 0; height: calc(50% - 1px); overflow: hidden; background: #1b1b1f; backface-visibility: hidden; }
+.half.up { top: 0; border-radius: .06em .06em 0 0; background: #202024; }
+.half.dn { bottom: 0; border-radius: 0 0 .06em .06em; }
+.half b { position: absolute; left: 0; right: 0; height: 1.16em; line-height: 1.16em; text-align: center; font-weight: inherit; }
+.up b { top: -.075em; }
+.dn b { bottom: .075em; }
+.fold { transform-origin: 50% 100%; transform: rotateX(-90deg); }
+.land { transform-origin: 50% 0; }
+.fold.flip { animation: fold .16s ease-in both; }
+.land.flip { animation: land .16s ease-out .16s both; }
+@keyframes fold { from { transform: rotateX(0); } to { transform: rotateX(-90deg); } }
+@keyframes land { from { transform: rotateX(90deg); } to { transform: rotateX(0); } }
+
+/* Pixel car: 8 frames of 154x34. --s is a whole number so the pixels stay square. */
+.car {
+  --s: 2;
+  width: calc(154px * var(--s)); height: calc(34px * var(--s));
+  background: url('/pixel-car.png') 0 0 / calc(1232px * var(--s)) 100% no-repeat;
+  image-rendering: pixelated;
+  animation: wheels .5s steps(8) infinite;
+}
+@keyframes wheels { to { background-position-x: calc(-1232px * var(--s)); } }
+.track {
+  position: relative; box-sizing: content-box; height: 88px; overflow: hidden; pointer-events: none;
+  background: repeating-linear-gradient(90deg, #8d8d92 0 36px, transparent 36px 84px) 0 74px / 100% 3px no-repeat #1d1d20;
+  border-top: 3px solid #3a3a3f;
+}
+.lap { position: absolute; left: 0; bottom: 6px; width: 100%; transform: translateX(340px); animation: lap 16s linear infinite; }
+.lap .car { position: absolute; right: 100%; bottom: 0; }
+@keyframes lap { from { transform: translateX(0); } to { transform: translateX(calc(100% + 308px)); } }
+.still .car, .still .lap { animation-play-state: paused; }
+
+/* Loading screen */
+.gantry { position: relative; display: flex; gap: clamp(8px, 1.6vw, 18px); padding-top: 16px; }
+.gantry::before { content: ''; position: absolute; top: 0; left: -40px; right: -40px; height: 10px; background: #34343a; }
+.lamps { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: #17171a; border: 2px solid #34343a; }
+.zoom { position: absolute; left: 0; top: 50%; width: 100%; margin-top: -68px; }
+.zoom .car { --s: 4; position: absolute; right: 100%; animation-duration: .16s; }
+
+@media (max-width: 640px) {
+  .track { height: 56px; background-position: 0 46px; }
+  .lap { animation-duration: 9s; }
+  .lap .car { --s: 1; }
+  .gantry::before { left: -16px; right: -16px; }
+  .lamps { padding: 8px; }
+  .zoom { margin-top: -34px; }
+  .zoom .car { --s: 2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .car, .lap, .fold.flip, .land.flip { animation: none; }
 }

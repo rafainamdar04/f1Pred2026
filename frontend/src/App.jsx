@@ -1,84 +1,47 @@
-import { BrowserRouter as Router, Routes, Route, Link, useLocation, Navigate } from 'react-router-dom';
+import { useCallback, useState } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { Home } from './pages/Home';
-import { RaceDetail } from './pages/RaceDetail';
-import { Research } from './pages/Research';
-
-const NAV_LINKS = [
-  { to: '/', label: 'Home', exact: true },
-  { to: '/race', label: 'Races', exact: false },
-  { to: '/research', label: 'Research', exact: false },
-];
+import { Explore } from './pages/Explore';
+import { Footer, Header } from './components/Layout';
+import { Intro } from './components/Intro';
 
 // pages the site no longer has, and the closest one it does
-const MOVED = { '/drivers': '/', '/drivers/:driverId': '/', '/archive': '/race', '/model': '/research', '/method': '/research#method' };
+const MOVED = {
+  '/drivers': '/', '/drivers/:driverId': '/', '/race': '/#races', '/archive': '/#races',
+  '/research': '/explore', '/model': '/explore', '/method': '/explore#how',
+};
 
-function NavBar() {
-  const { pathname } = useLocation();
+const SEEN = 'intro-seen';
+const seen = () => { try { return sessionStorage.getItem(SEEN) !== null; } catch { return false; } };
+const calm = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const isActive = ({ to, exact }) =>
-    exact ? pathname === to : pathname === to || pathname.startsWith(to + '/');
-
+function Site() {
+  const { pathname, hash } = useLocation();
+  const [paused, setPaused] = useState(calm);
+  const [intro, setIntro] = useState(() => pathname === '/' && !hash && !calm() && !seen()); // once per visit, on Home
+  const endIntro = useCallback(() => {
+    try { sessionStorage.setItem(SEEN, '1'); } catch { /* storage is blocked: the intro plays again next time */ }
+    setIntro(false);
+  }, []);
 
   return (
-    <nav className="m-nav" style={{
-      position: 'fixed', top: 0, left: 0, right: 0, height: '52px', zIndex: 400,
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '0 48px',
-      background: 'rgba(7,7,7,.95)',
-      backdropFilter: 'blur(16px)',
-      borderBottom: '1px solid rgba(255,255,255,.055)',
-    }}>
-      {/* Logo */}
-      <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: '12px', textDecoration: 'none' }}>
-        <div style={{
-          fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 900, fontSize: '16px',
-          background: '#E10600', color: '#fff',
-          padding: '3px 10px 2px',
-          clipPath: 'polygon(0 0, 88% 0, 100% 50%, 88% 100%, 0 100%)',
-          letterSpacing: '.5px', lineHeight: 1,
-        }}>F1</div>
-        <span className="m-hide" style={{
-          fontFamily: "'Barlow Condensed', sans-serif", fontWeight: 600, fontSize: '13px',
-          letterSpacing: '4px', color: '#444', textTransform: 'uppercase',
-        }}>Predict</span>
-      </Link>
-
-      {/* Links */}
-      <div style={{ display: 'flex', gap: '2px' }}>
-        {NAV_LINKS.map(link => {
-          const active = isActive(link);
-          return (
-            <Link key={link.to} to={link.to} style={{
-              fontSize: '12px', fontWeight: 500, letterSpacing: '.3px',
-              color: active ? '#dedede' : '#888',
-              padding: '6px 14px', borderRadius: '3px',
-              textDecoration: 'none',
-              background: active ? 'rgba(255,255,255,.05)' : 'transparent',
-              transition: 'color .18s, background .18s',
-            }}>
-              {link.label}
-            </Link>
-          );
-        })}
+    <>
+      {intro && <Intro onDone={endIntro} />}
+      <div className={paused ? 'still' : undefined} inert={intro}>
+        <Header />
+        <Routes>
+          <Route path="/" element={<Home paused={paused} waiting={intro} />} />
+          <Route path="/race/:round" element={<Home paused={paused} waiting={intro} />} />
+          <Route path="/explore" element={<Explore />} />
+          {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+        <Footer paused={paused} onPause={() => setPaused(!paused)} />
       </div>
-    </nav>
+    </>
   );
 }
 
 export default function App() {
-  return (
-    <Router>
-      <NavBar />
-      <main style={{ paddingTop: '52px' }}>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/race" element={<RaceDetail />} />
-          <Route path="/race/:round" element={<RaceDetail />} />
-          <Route path="/research" element={<Research />} />
-          {Object.entries(MOVED).map(([from, to]) => <Route key={from} path={from} element={<Navigate to={to} replace />} />)}
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
-    </Router>
-  );
+  return <Router><Site /></Router>;
 }

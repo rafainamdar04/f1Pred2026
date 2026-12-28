@@ -26,3 +26,21 @@ export function whenPodiumPrediction(race) {
 export function whenPodiumResult(race) {
   return over(race.race_start_utc, 2) ? `The race is over. ${CHECKED}` : `Appears after the race, which starts on ${fmtTime(race.race_start_utc)}.`;
 }
+
+export const lastName = (name) => (name || '').split(' ').pop();
+export const teamName = (name) => (name || '').replace(' Racing', '').replace(' F1 Team', '');
+export const fmtDay = (d) => new Date(d).toLocaleString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+export const fmtClock = (d) => new Date(d).toLocaleString('en-GB', { hour: '2-digit', minute: '2-digit' });
+export const years = (seasons) => `${seasons[0]}–${seasons.at(-1)}`;
+export const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+export const word = (n) => WORDS[n] ?? String(n);
+// "about two" when the average is close to a whole number, otherwise the number itself
+export const about = (v) => (Math.abs(v - Math.round(v)) < 0.15 ? `about ${word(Math.round(v))}` : v.toFixed(1));
+
+// 1 = the model is clearly better, -1 = clearly worse, 0 = the 95% range includes zero
+const side = ({ low, high }) => (low > 0 ? 1 : high < 0 ? -1 : 0);
+export function checkSides(check) {
+  const { log_loss, drivers, exact } = check.difference;
+  return { chances: 0 - side(log_loss), drivers: side(drivers), exact: side(exact) };
+}
