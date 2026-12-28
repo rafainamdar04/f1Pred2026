@@ -1,4 +1,4 @@
-# F1 Race Oracle
+# LightsOut
 
 **Can a model predict the F1 podium (1st, 2nd, 3rd) better than qualifying positions alone?**
 

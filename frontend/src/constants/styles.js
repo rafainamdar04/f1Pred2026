@@ -1,4 +1,4 @@
-/* Grid to Glory design. Five text sizes: 16 20 28 44 64. Spacing in steps of 8. */
+/* LightsOut design. Five text sizes: 16 20 28 44 64. Spacing in steps of 8. */
 export const HEADING = "'Glicker Expanded', 'Glicker', 'Unbounded', sans-serif";
 export const LABEL = "'Agrandir', 'PP Agrandir', 'Familjen Grotesk', sans-serif";
 export const RED = '#E10600';

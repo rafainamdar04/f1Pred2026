@@ -98,7 +98,7 @@ def _get(url: str) -> dict:
         if wait > 0:
             time.sleep(wait)
         try:
-            request = urllib.request.Request(url, headers={"User-Agent": "f1-race-oracle"})
+            request = urllib.request.Request(url, headers={"User-Agent": "lightsout"})
             with urllib.request.urlopen(request, timeout=30) as response:
                 return json.load(response)["MRData"]
         except urllib.error.HTTPError as error:

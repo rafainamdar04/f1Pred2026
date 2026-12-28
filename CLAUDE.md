@@ -1,4 +1,4 @@
-# F1 Race Oracle
+# LightsOut
 
 - Python pipeline in `f1/`, run with `python -m f1 update|ingest|publish|backtest`. Tests: `python -m pytest`.
 - Frontend in `frontend/` (React 19 + Vite, static). `npm run build`, `npm run lint`.

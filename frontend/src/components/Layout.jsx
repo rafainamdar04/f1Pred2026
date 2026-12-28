@@ -12,7 +12,7 @@ export function Header() {
   const current = pathname === '/explore' ? '/explore' : '/';
   return (
     <header style={{ ...T.wrap, paddingTop: '16px', paddingBottom: '16px', display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '0 32px' }}>
-      <Link to="/" style={{ fontFamily: HEADING, fontWeight: 700, letterSpacing: '-.02em', fontSize: '20px', color: '#fff', textDecoration: 'none', padding: '8px 0', whiteSpace: 'nowrap' }}>Grid to Glory</Link>
+      <Link to="/" style={{ fontFamily: HEADING, fontWeight: 700, letterSpacing: '-.02em', fontSize: '20px', color: '#fff', textDecoration: 'none', padding: '8px 0', whiteSpace: 'nowrap' }}>LightsOut</Link>
       <nav className="nav" aria-label="Main" style={{ ...T.label, display: 'flex', gap: '32px' }}>
         {NAV_LINKS.map(({ to, label }) => (
           <Link key={to} to={to} aria-current={to === current ? 'page' : undefined} style={{ padding: '12px 0', fontSize: '16px', fontWeight: 500 }}>{label}</Link>
